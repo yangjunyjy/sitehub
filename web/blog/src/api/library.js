@@ -21,6 +21,8 @@ export const getFolders = () =>
   request.get("/blog/favorites/folders").then((r) => r.data.items);
 export const createFolder = (name) =>
   request.post("/blog/favorites/folders", { name }).then((r) => r.data);
+export const deleteFolder = (id) =>
+  request.post("/blog/favorites/folders/delete", { folderId: uint64(id) });
 export const getFavorites = (folderId, page, pageSize) =>
   request
     .get("/blog/favorites/articles", { params: { folderId, page, pageSize } })

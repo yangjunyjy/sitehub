@@ -104,7 +104,7 @@ func (r *ReaderRepository) SetFavorite(ctx context.Context, member, article, fol
 		row := entity.ArticleFavorite{MemberID: member, ArticleID: article, FolderID: folder}
 		articles := tx.Model(&entity.Article{}).Where("id = ?", article)
 		if save {
-			if err := ownedFolder(tx, member, folder); err != nil {
+			if err := ownedFolder(tx.Clauses(clause.Locking{Strength: "UPDATE"}), member, folder); err != nil {
 				return err
 			}
 			if state.Favorited {
@@ -129,6 +129,21 @@ func (r *ReaderRepository) SetFavorite(ctx context.Context, member, article, fol
 }
 
 const defaultName = "默认收藏夹"
+
+func (r *ReaderRepository) DeleteFolder(ctx context.Context, member, folder uint64) error {
+	if folder == 0 {
+		return errorx.Invalid("默认收藏夹不能删除")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := ownedFolder(tx.Clauses(clause.Locking{Strength: "UPDATE"}), member, folder); err != nil {
+			return err
+		}
+		if err := tx.Model(&entity.ArticleFavorite{}).Where("member_id = ? AND folder_id = ?", member, folder).UpdateColumn("folder_id", 0).Error; err != nil {
+			return err
+		}
+		return tx.Where("member_id = ? AND id = ?", member, folder).Delete(&entity.FavoriteFolder{}).Error
+	})
+}
 
 func (r *ReaderRepository) CreateFolder(ctx context.Context, member uint64, name string) (domain.ReaderFolder, error) {
 	name = strings.TrimSpace(name)

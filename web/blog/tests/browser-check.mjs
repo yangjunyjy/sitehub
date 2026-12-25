@@ -134,6 +134,13 @@ const apiFixture = async (route) => {
     const items=selected===savedIn?[{id:"1",title:"Isolated article fixture",savedAt:"2026-01-01T12:00:00Z"}]:[];
     data={items,total:items.length};
   }
+  if(path.endsWith("/favorites/folders/delete")) {
+    const index = folders.findIndex(folder => folder.id === String(values.folderId));
+    assert(signedIn && index > 0);
+    if (savedIn === folders[index].id) savedIn = "0";
+    folders.splice(index, 1);
+    data = {};
+  }
   if(path.endsWith("/messages") && !post && new URL(route.request().url()).searchParams.has("articleId"))
     data={items:[{id:"24",nickname:"晴川",content:"谢谢分享👏"}],total:1};
   if(post && (path.endsWith("/messages") || path.endsWith("/friends"))) {
@@ -145,13 +152,6 @@ const apiFixture = async (route) => {
 await context.route("**/v1/**",apiFixture);
 const page = await context.newPage();
 page.on("pageerror", (error) => errors.push(error.message));
-async function openReaderDock(page) {
-  const trigger=page.getByRole("button",{name:"文章互动工具"});
-  await trigger.waitFor();
-  const width=await page.evaluate(()=>document.documentElement.clientWidth);
-  await page.mouse.move(width-2, Math.round(page.viewportSize().height*.5));
-  await page.locator("#reader-action-panel").waitFor();
-}
 async function scrollHeaderTo(position, shown) {
   await page.evaluate((top) => window.scrollTo(0, top), position);
   await page.waitForFunction(([top, visible]) => {
@@ -176,8 +176,11 @@ async function checkHomeMotion() {
   await page.waitForFunction(() => document.querySelector(".verse-ink").textContent.length >= 2);
   await scrollHeaderTo(42, true);
   await scrollHeaderTo(240, false);
+  assert.equal(await page.getByRole('button', {name:'返回顶部'}).count(), 0);
   await scrollHeaderTo(235, false);
   await scrollHeaderTo(210, true);
+  await page.getByRole('button', {name:'返回顶部'}).waitFor();
+  await page.getByRole('button', {name:'返回顶部'}).waitFor({state:'hidden',timeout:3000});
   assert.equal(await page.locator('.blog-header.is-solid').count(), 0);
   await scrollHeaderTo(0, true);
 }
@@ -288,7 +291,6 @@ try {
   await page.goto(origin + "/article/1", { waitUntil: "networkidle" });
   await page.getByRole("link", {name:/登录后写评论/}).waitFor();
   await page.getByRole("img", {name:"👏"}).waitFor();
-  await openReaderDock(page);
   await page.getByRole("button", {name:/^收藏/}).click();
   await page.getByRole("heading", {name:"登录读者账号"}).waitFor();
   await page.getByRole("link", {name:/注册账号/}).click();
@@ -305,16 +307,13 @@ try {
   await page.screenshot({path:artifacts+"/register-desktop.png"});
   await page.getByRole("button", {name:"注册并登录"}).click();
   await page.waitForURL("**/article/1");
-  await openReaderDock(page);
   await page.getByRole("button", {name:/^点赞/}).click();
   await page.getByRole("button", {name:"已点赞 1"}).waitFor();
-  await openReaderDock(page);
   await page.getByRole("button", {name:/^收藏/}).click();
   const dialog=page.getByRole("dialog");
   assert(await dialog.getByRole("radio", {name:/默认收藏夹/}).isChecked());
   await dialog.getByRole("button", {name:"保存收藏"}).click();
   await dialog.waitFor({state:"hidden"});
-  await openReaderDock(page);
   await page.getByRole("button", {name:/^已收藏/}).click();
   await dialog.getByRole("button", {name:/新建收藏夹/}).click();
   await dialog.getByLabel("新收藏夹名称").fill("技术笔记");
@@ -336,8 +335,22 @@ try {
   await page.getByRole("button", {name:/技术笔记/}).click();
   await page.getByRole("link", {name:/Isolated article fixture/}).waitFor();
   await page.screenshot({path:artifacts+"/account-desktop.png"});
+  const move = page.getByRole("button", {name:/移动《Isolated article fixture》/});
+  await move.click();
+  await page.getByLabel("移至收藏夹").selectOption("0");
+  await page.getByRole("button", {name:"确认移动"}).click();
+  await page.getByText("这个收藏夹还没有文章").waitFor();
+  await page.getByRole("button", {name:/默认收藏夹/}).click();
+  await move.click();
+  await page.getByLabel("移至收藏夹").selectOption("1");
+  await page.getByRole("button", {name:"确认移动"}).click();
+  await page.getByText("这个收藏夹还没有文章").waitFor();
+  await page.getByRole("button", {name:/技术笔记/}).click();
+  await page.getByRole("button", {name:"删除收藏夹"}).click();
+  await page.getByRole("button", {name:"确认删除"}).click();
+  await page.getByText(/文章已归入默认收藏夹/).waitFor();
+  assert.equal(await page.getByRole("button", {name:/技术笔记/}).count(), 0);
   await page.getByRole("link", {name:/Isolated article fixture/}).click();
-  await openReaderDock(page);
   await page.getByRole("button", {name:/^已收藏/}).click();
   await dialog.getByRole("button", {name:"取消收藏"}).click();
   await dialog.waitFor({state:"hidden"});
@@ -372,11 +385,40 @@ try {
     return current.left < left - 8 && current.top > top + 2;
   }, [start.x, start.y]);
   assert.notEqual(await page.locator('.message-universe canvas').evaluate(canvas => canvas.toDataURL()), firstFrame);
+  const galaxy = page.locator('.message-universe canvas');
+  const bounds = await galaxy.boundingBox();
+  const middle = bounds.x + bounds.width / 2;
+  const coreThickness = canvas => {
+    const sample = document.createElement('canvas');
+    sample.width = 24;
+    sample.height = 90;
+    const brush = sample.getContext('2d');
+    brush.drawImage(canvas, canvas.width * .45, 0, canvas.width * .16, canvas.height, 0, 0, 24, 90);
+    const pixels = brush.getImageData(0, 0, 24, 90).data;
+    let weight = 0, spread = 0;
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      const light = (pixels[offset + 3] / 255) ** 2;
+      weight += light;
+      spread += light * (Math.floor(offset / (4 * sample.width)) - sample.height * .48) ** 2;
+    }
+    return Math.sqrt(spread / weight);
+  };
+  await page.mouse.move(middle, bounds.y + bounds.height * .12);
+  await page.waitForTimeout(850);
+  const edgeOn = await galaxy.evaluate(coreThickness);
+  await page.mouse.move(middle, bounds.y + bounds.height * .92);
+  await page.waitForTimeout(850);
+  assert(await galaxy.evaluate(coreThickness) > edgeOn * 1.20, 'The rendered spiral should open up when the pointer moves down');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await streak.waitFor({ state: 'hidden' });
+  const stillFrame = await galaxy.evaluate(canvas => canvas.toDataURL());
+  await page.mouse.move(middle * .4, bounds.y + bounds.height * .2);
+  await page.waitForTimeout(100);
+  assert.equal(await galaxy.evaluate(canvas => canvas.toDataURL()) === stillFrame, true, 'Reduced motion keeps the galaxy still during pointer movement');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: '下一页' }).click();
   await page.getByText('前一页的星光').waitFor();
+  assert.equal(await page.locator('#guestbook .avatar').first().evaluate(el => getComputedStyle(el).color), 'rgb(93, 76, 150)');
   assert.equal(await streak.locator('span').textContent(), '新到的星光');
   await page.getByRole('button', { name: '写留言' }).click();
   await page
@@ -512,7 +554,6 @@ try {
   customPaths=true;
   signedIn=false;
   await page.goto(origin+"/read/1",{waitUntil:"networkidle"});
-  await openReaderDock(page);
   await page.getByRole("button",{name:/^收藏/}).click();
   await page.waitForURL("**/signin?**");
   await page.getByRole("link",{name:/注册账号/}).click();

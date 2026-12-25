@@ -58,6 +58,10 @@ type CreateFavoriteFolderRequest {
 	Name string `json:"name"`
 }
 
+type DeleteFavoriteFolderRequest {
+	FolderID uint64 `json:"folderId"`
+}
+
 type FavoriteArticlesQuery {
 	FolderID uint64 `form:"folderId,optional"`
 	Page     int    `form:"page,default=1"`
@@ -556,6 +560,9 @@ service blog-api {
 
 	@handler CreateFavoriteFolder
 	post /favorites/folders (CreateFavoriteFolderRequest) returns (Response)
+
+	@handler DeleteFavoriteFolder
+	post /favorites/folders/delete (DeleteFavoriteFolderRequest) returns (Response)
 
 	@handler FavoriteArticles
 	get /favorites/articles (FavoriteArticlesQuery) returns (Response)

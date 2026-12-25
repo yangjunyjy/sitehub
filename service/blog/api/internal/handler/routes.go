@@ -263,6 +263,11 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/favorites/folders",
 				Handler: reader.CreateFavoriteFolderHandler(serverCtx),
 			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/favorites/folders/delete",
+				Handler: reader.DeleteFavoriteFolderHandler(serverCtx),
+			},
 		},
 		rest.WithPrefix("/v1/blog"),
 	)

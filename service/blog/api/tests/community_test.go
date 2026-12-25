@@ -31,6 +31,7 @@ func TestCommunityWritesRequireMembership(t *testing.T) {
 		{"/v1/blog/friends", `{"name":"test","description":"hi","url":"https://example.org"}`},
 		{"/v1/blog/articles/like", `{"articleId":1,"liked":true}`}, {"/v1/blog/articles/favorite", `{"articleId":1,"favorited":true}`},
 		{"/v1/blog/favorites/folders", `{"name":"folder"}`},
+		{"/v1/blog/favorites/folders/delete", `{"folderId":1}`},
 	} {
 		req := httptest.NewRequest("POST", sample.path, strings.NewReader(sample.body))
 		req.Header.Set("Content-Type", "application/json")

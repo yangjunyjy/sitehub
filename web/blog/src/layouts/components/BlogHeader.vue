@@ -7,12 +7,14 @@ import BlogIcon from "@/components/BlogIcon.vue";
 import { useMember } from "@/composables/useMember";
 const navigation = inject('navigation');
 const reload = () => window.location.reload();
-const route = useRoute(), menu = ref(false), scrolled = ref(false), hidden = ref(false);
+const route = useRoute(), menu = ref(false), showBackTop = ref(false), hidden = ref(false);
 const header = ref(null);
 const { restore } = useMember();
 const overContent = ref(false);
 const solid = computed(() => ['article','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
 let anchor = 0,
+  previousPosition = 0,
+  idleTimer,
   frame = 0,
   compactLayout;
 function updateHeader() {
@@ -24,7 +26,12 @@ function updateHeader() {
       document.documentElement.scrollHeight - window.innerHeight,
     ),
   );
-  scrolled.value = position > 55;
+  if (position !== previousPosition) {
+    clearTimeout(idleTimer);
+    showBackTop.value = position > 180 && position < previousPosition;
+    if (showBackTop.value) idleTimer = setTimeout(() => { showBackTop.value = false; }, 1500);
+    previousPosition = position;
+  }
   const hero = document.querySelector("main .sky-hero, main .message-universe");
   overContent.value = hero
     ? hero.getBoundingClientRect().bottom <= 60
@@ -57,6 +64,9 @@ const scrollToTop = () =>
       : "smooth",
   });
 function resetNavigation() {
+  previousPosition = window.scrollY;
+  clearTimeout(idleTimer);
+  showBackTop.value = false;
   menu.value = false;
   hidden.value = false;
   anchor = window.scrollY;
@@ -79,6 +89,7 @@ onMounted(() => {
   restore().catch(() => {});
 });
 onBeforeUnmount(() => {
+  clearTimeout(idleTimer);
   compactLayout?.removeEventListener("change", resetNavigation);
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
@@ -134,13 +145,13 @@ onBeforeUnmount(() => {
       <MenuBranch v-for="item in navigation.links" :key="item.id" :item="item" mobile />
     </nav>
   </header>
-  <button
-    v-if="scrolled"
+  <Transition name="back-top-fade"><button
+    v-if="showBackTop"
     class="back-top"
     aria-label="返回顶部"
     @click="scrollToTop"
   >
     ↑
-  </button>
+  </button></Transition>
 </template>
 <style lang="scss" scoped src="./header.scss"></style>

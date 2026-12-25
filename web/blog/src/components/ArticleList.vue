@@ -96,8 +96,10 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <style scoped lang="scss">
 .article-row {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+  grid-template-columns: 4.4rem minmax(0, 1fr);
   align-items: center;
   column-gap: clamp(14px, 2vw, 28px);
   border-bottom: 1px solid var(--journal-rule);
@@ -182,28 +184,29 @@ time {
   text-decoration: underline;
 }
 .thumbnail {
-  display: block;
-  width: 88px;
-  height: 58px;
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 25%;
+  overflow: hidden;
+  opacity: 0.27;
+  mask-image: linear-gradient(to right, #000 12%, transparent 100%);
 }
 .thumbnail img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 3px;
+  filter: blur(0.7px);
 }
 @media (max-width: 600px) {
   .article-row {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: 9px;
     padding: 12px 0;
   }
   time {
     font-size: 16px;
-  }
-  .thumbnail {
-    width: 54px;
-    height: 48px;
   }
   .entry-meta {
     font-size: 11px;

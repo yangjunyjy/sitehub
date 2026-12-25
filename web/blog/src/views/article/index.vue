@@ -137,6 +137,8 @@ onBeforeUnmount(() => {
 </template>
 <style scoped lang="scss">
 .reader-page {
+  --journal-paper: #f7f7f3;
+  --journal-ink: #2c3235;
   --discussion-ink: var(--journal-ink);
   --discussion-rule: var(--journal-rule);
   --discussion-muted: var(--journal-muted);
@@ -184,7 +186,7 @@ onBeforeUnmount(() => {
   margin: 18px 0 14px;
   color: var(--journal-ink);
   font:
-    650 clamp(32px, 4.1vw, 54px) / 1.26 Georgia,
+    650 clamp(28px, 3.3vw, 44px) / 1.3 Georgia,
     "Songti SC",
     SimSun,
     serif;
@@ -194,7 +196,7 @@ onBeforeUnmount(() => {
 .reader-deck {
   margin: 0;
   line-height: 1.75;
-  font-size: clamp(16px, 1.65vw, 20px);
+  font-size: clamp(15px, 1.3vw, 17px);
   color: var(--journal-muted);
 }
 .reader-byline:not(:empty) {

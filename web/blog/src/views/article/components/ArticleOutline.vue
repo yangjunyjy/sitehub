@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 const props = defineProps({
   headings: { type: Array, required: true },
   active: String,
@@ -8,6 +8,25 @@ const baseline = computed(() =>
   props.headings.reduce((min, heading) => Math.min(min, heading.level), 6),
 );
 const mobile = ref(null);
+const rail = ref(null);
+let observer;
+function centerActive() {
+  const container = rail.value;
+  if (!container?.clientHeight || container.scrollHeight <= container.clientHeight) return;
+  const current = container.querySelector('[aria-current="location"]');
+  if (!current) return;
+  const offset = current.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  container.scrollTo({
+    top: container.scrollTop + offset - (container.clientHeight - current.offsetHeight) / 2,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
+watch(() => props.active, centerActive, { flush: 'post' });
+onMounted(() => {
+  observer = new ResizeObserver(centerActive);
+  observer.observe(rail.value);
+});
+onBeforeUnmount(() => observer?.disconnect());
 function follow(event, heading) {
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
@@ -29,7 +48,7 @@ function follow(event, heading) {
     <details ref="mobile">
       <summary>文章目录 <span aria-hidden="true">⌄</span></summary>
     </details>
-    <nav aria-label="文章目录">
+    <nav ref="rail" aria-label="文章目录">
       <strong>文章目录</strong>
       <a
         v-for="heading in headings"
@@ -49,8 +68,6 @@ function follow(event, heading) {
   top: 90px;
   align-self: start;
   grid-area: outline;
-  max-height: calc(100vh - 130px);
-  overflow: auto;
   padding: 4px 4px 12px;
   scrollbar-width: thin;
 }
@@ -59,6 +76,11 @@ details {
 }
 nav {
   display: grid;
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c6c4bd transparent;
 }
 nav strong,
 summary {
@@ -67,7 +89,10 @@ summary {
   font-weight: 650;
 }
 nav strong {
-  margin: 0 0 12px 11px;
+  position: sticky;
+  top: 0;
+  background: var(--journal-paper);
+  padding: 5px 0 10px 11px;
 }
 nav a {
   border-left: 1px solid var(--journal-rule);

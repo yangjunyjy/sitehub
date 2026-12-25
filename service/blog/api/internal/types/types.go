@@ -89,6 +89,10 @@ type CreateFavoriteFolderRequest struct {
 	Name string `json:"name"`
 }
 
+type DeleteFavoriteFolderRequest struct {
+	FolderID uint64 `json:"folderId"`
+}
+
 type CreateTagRequest struct {
 	Name        string  `json:"name,optional"`
 	Slug        string  `json:"slug,optional"`

@@ -2,7 +2,6 @@
 import { onMounted, ref, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import BlogIcon from "@/components/BlogIcon.vue";
-import ArticleActionDock from "./ArticleActionDock.vue";
 import NewFolderForm from "@/components/member/NewFolderForm.vue";
 import {
   getInteraction,
@@ -21,7 +20,6 @@ const state = ref(null),
   error = ref(""),
   dialog = ref(null),
   favoriteButton = ref(null),
-  modalOpen = ref(false),
   folders = ref([]),
   selected = ref("0"),
   newFolder = ref(false);
@@ -73,7 +71,6 @@ async function choose() {
   try {
     if (!(await requireMember())) return;
     selected.value = String(state.value.folderId || "0");
-    modalOpen.value = true;
     await nextTick();
     dialog.value.showModal();
     await loadFolders();
@@ -111,7 +108,6 @@ async function save(enabled) {
   }
 }
 async function dialogClosed() {
-  modalOpen.value = false;
   await nextTick();
   if (document.activeElement === document.body && favoriteButton.value?.isConnected)
     favoriteButton.value.focus({preventScroll:true});
@@ -119,7 +115,7 @@ async function dialogClosed() {
 onMounted(load);
 </script>
 <template>
-  <ArticleActionDock :modal-open="modalOpen">
+  <div class="reader-actions" role="group" aria-label="文章互动">
     <button
       type="button"
       :aria-pressed="!!state?.liked"
@@ -144,7 +140,7 @@ onMounted(load);
     <p v-if="error" role="alert">
       {{ error }} <button v-if="!state" @click="load">重试</button>
     </p>
-  </ArticleActionDock>
+  </div>
   <dialog
     ref="dialog"
     aria-labelledby="folder-dialog-title"
@@ -211,6 +207,13 @@ onMounted(load);
   </dialog>
 </template>
 <style scoped>
+.reader-actions {
+  width: min(100%, var(--reader-measure));
+  margin: 0 auto 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 button {
   background: white;
   color: var(--journal-ink);
@@ -221,11 +224,11 @@ button {
 }
 button[aria-pressed] {
   justify-content: flex-start;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--journal-rule);
+  border-radius: 20px;
+  background: #fff;
   min-height: 40px;
-  width: 100%;
-  padding: 6px 9px;
+  padding: 6px 16px;
   display: inline-flex;
   gap: 7px;
   align-items: center;

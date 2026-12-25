@@ -9,6 +9,8 @@ import xml from "highlight.js/lib/languages/xml";
 import css from "highlight.js/lib/languages/css";
 import sql from "highlight.js/lib/languages/sql";
 import python from "highlight.js/lib/languages/python";
+import ini from "highlight.js/lib/languages/ini";
+hljs.registerLanguage("ini", ini);
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("go", go);
 hljs.registerLanguage("javascript", javascript);

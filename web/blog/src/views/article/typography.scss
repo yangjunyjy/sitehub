@@ -14,9 +14,9 @@
 .article-reading {
   display: grid;
   grid-template-columns: var(--reader-grid);
-  grid-template-areas: "outline article .";
+  grid-template-areas: ". article outline";
   column-gap: var(--reader-gap);
-  padding: 42px 0 52px;
+  padding: 32px 0 36px;
 }
 .article-body {
   grid-area: article;
@@ -24,8 +24,8 @@
   color: var(--journal-ink);
 }
 .markdown-body {
-  font-size: clamp(16px, 1.35vw, 18px);
-  line-height: 1.9;
+  font-size: 16px;
+  line-height: 1.82;
   overflow-wrap: anywhere;
   > :first-child {
     margin-top: 0;
@@ -34,7 +34,7 @@
     margin-bottom: 0;
   }
   p {
-    margin: 1.1em 0;
+    margin: .9em 0;
   }
   :is(h1, h2, h3, h4, h5, h6) {
     font-weight: 650;
@@ -46,7 +46,7 @@
   }
   :is(h1, h2) {
     font-family: Georgia, "Songti SC", "SimSun", serif;
-    font-size: clamp(25px, 3vw, 32px);
+    font-size: clamp(22px, 2.2vw, 26px);
   }
   h3 {
     font-size: 1.25em;
@@ -147,7 +147,8 @@
   }
   .code-block-wrapper {
     overflow: hidden;
-    background: #f8f6f3;
+    background: #f3f6f8;
+    border-color: #d5dfe4;
   }
   .code-header {
     display: flex;
@@ -156,9 +157,9 @@
     gap: 10px;
     margin: 0;
     padding: 5px 12px 5px 16px;
-    border-bottom: 1px solid #e1dcd7;
-    background: linear-gradient(110deg, #f1ede7, #f3f0f3);
-    color: #625865;
+    border-bottom: 1px solid #d5dfe4;
+    background: #e9eff2;
+    color: #435765;
     font: 12px/1.5 var(--font-sans);
   }
   .code-header > span {
@@ -190,14 +191,14 @@
   }
   pre {
     margin: 0;
-    padding: 16px 19px;
+    padding: 13px 16px;
     overflow: auto;
     white-space: pre;
     overflow-wrap: normal;
     scrollbar-width: thin;
-    font-size: 14px;
-    line-height: 1.7;
-    color: #36333f;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #283d4b;
   }
   .is-wrapped pre {
     white-space: pre-wrap;

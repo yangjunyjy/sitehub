@@ -43,6 +43,7 @@ const markdown = [
   '~~~go\n// 记录本次观测\nfunc record() string {\n    trail := "' + "forest/".repeat(19) + '"\n    return trail\n}\n~~~',
   "## 山脊上的风",
   Array.from({ length: 40 }, () => lead).join("\n\n"),
+  ...Array.from({length: 60}, (_, index) => `### 路标 ${index + 1}\n\n${lead}`),
 ].join("\n\n");
 
 export function readerArticle(format) {
@@ -75,14 +76,14 @@ export async function checkReaderLayout({
   await page.route("**" + picture, photo);
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto(origin + "/article/2", { waitUntil: "networkidle" });
-  const dock = page.locator("#reader-action-panel");
-  const trigger = page.getByRole("button", { name: "文章互动工具" });
+  const actions = page.getByRole("group", {name:"文章互动"});
+  const outline = page.getByRole("navigation", {name:"文章目录"});
   const body = page.locator(".markdown-body");
   const unique = await body
     .locator("h2,h3")
     .evaluateAll((nodes) => nodes.map((n) => n.id));
-  assert.equal(unique.length, 5);
-  assert.equal(new Set(unique).size, 5);
+  assert.equal(unique.length, 65);
+  assert.equal(new Set(unique).size, unique.length);
   assert.equal(await body.locator("li ul li").count(), 1);
   assert.equal(await body.locator("blockquote").count(), 1);
   assert.equal(await body.locator(".code-header span").textContent(), "go");
@@ -92,28 +93,22 @@ export async function checkReaderLayout({
       return img.naturalWidth > 0;
     }),
   );
-  await page.mouse.move(700, 420);
-  await dock.waitFor({ state: "hidden" });
+  const main = await body.boundingBox();
+  assert((await outline.boundingBox()).x >= main.x + main.width);
+  assert((await actions.boundingBox()).y >= main.y + main.height);
   await page.screenshot({
     path: artifacts + "/reader-layout-desktop.png",
     animations: "disabled",
   });
-  await page.mouse.move(1439, 270);
-  await dock.waitFor();
-  await page.getByRole("button", { name: /^已?点赞|^点赞/ }).hover();
-  const rect = await dock.boundingBox(),
-    main = await body.boundingBox();
-  assert(rect.x >= main.x + main.width);
-  await page.screenshot({
-    path: artifacts + "/reader-dock-hover.png",
-    animations: "disabled",
+  await body.getByRole('heading', {name:'路标 26', exact:true}).evaluate(el => el.scrollIntoView());
+  await page.waitForFunction(() => {
+    const nav = document.querySelector('.article-outline nav');
+    const item = nav.querySelector('[aria-current]');
+    if (item?.textContent !== '路标 26' || nav.scrollTop <= 0) return false;
+    const rect = item.getBoundingClientRect();
+    return Math.abs(rect.top + rect.height / 2 - nav.getBoundingClientRect().top - nav.clientHeight / 2) < 5;
   });
-  await page.mouse.move(700, 420);
-  await dock.waitFor({ state: "hidden" });
-  await trigger.focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  assert.match(await page.locator(":focus").textContent(), /点赞/);
+  await actions.getByRole('button', {name:/点赞/}).focus();
   await page.keyboard.press("Tab");
   assert.match(await page.locator(":focus").textContent(), /收藏/);
   await page.keyboard.press("Enter");
@@ -127,9 +122,7 @@ export async function checkReaderLayout({
   });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await page.keyboard.press("Escape");
-  await dock.waitFor({ state: "hidden" });
-  assert(await trigger.evaluate((el) => el === document.activeElement));
+  assert.match(await page.locator(':focus').textContent(), /收藏/);
   await page
     .getByRole("navigation", { name: "文章目录" })
     .getByText("路线记录")
@@ -214,18 +207,15 @@ export async function checkReaderLayout({
       ),
       false,
     );
-    const mobileDock = phone.locator("#reader-action-panel");
-    await phone.getByRole("button", { name: "文章互动工具" }).tap();
-    await mobileDock.waitFor();
+    const mobileActions = phone.getByRole('group', {name:'文章互动'});
+    await mobileActions.scrollIntoViewIfNeeded();
     await phone.screenshot({
       path: artifacts + "/reader-mobile-touch.png",
       animations: "disabled",
     });
-    await mobileDock.getByRole("button", { name: /收藏/ }).tap();
+    await mobileActions.getByRole("button", { name: /收藏/ }).tap();
     await phone.getByRole("dialog").waitFor();
     await phone.getByRole("button", { name: "关闭", exact: true }).tap();
-    await phone.locator(".markdown-body h2").last().tap();
-    await mobileDock.waitFor({ state: "hidden" });
     await phone.evaluate(() => window.scrollTo(0, 0));
     await phone.screenshot({
       path: artifacts + "/reader-layout-mobile.png",

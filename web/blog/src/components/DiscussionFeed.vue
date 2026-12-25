@@ -34,7 +34,7 @@ async function turn(next) {
 onMounted(() => feed.load());
 </script>
 <template>
-  <section class="discussion" :aria-label="label + '列表'">
+  <section class="discussion" :class="{ 'guestbook-feed': !articleId }" :aria-label="label + '列表'">
     <header>
       <h2 ref="heading" tabindex="-1">
         {{ articleId ? "文章评论" : "留言板" }}
@@ -43,7 +43,7 @@ onMounted(() => feed.load());
         >{{ feed.data.value.total }} 条{{ label }}</span
       >
     </header>
-    <DiscussionComposer :article-id="articleId" />
+    <DiscussionComposer v-if="articleId" :article-id="articleId" />
     <p v-if="feed.loading.value" role="status">正在读取{{ label }}…</p>
     <p v-else-if="feed.error.value" role="alert">
       {{ feed.error.value }} <button @click="feed.load()">重试</button>
@@ -93,9 +93,18 @@ onMounted(() => feed.load());
         下一页
       </button>
     </nav>
+    <DiscussionComposer v-if="!articleId" />
   </section>
 </template>
 <style scoped>
+.discussion.guestbook-feed { padding: clamp(16px, 2.5vw, 26px); }
+.guestbook-feed ol { margin: 12px 0; }
+.guestbook-feed :deep(.composer) { margin: 16px 0 0; }
+.guestbook-feed li { gap: 10px; padding: 9px 0; }
+.guestbook-feed .avatar { width: 28px; height: 28px; }
+.guestbook-feed li > div { min-width: 0; flex: 1; }
+.guestbook-feed .byline time { margin-left: auto; font-size: 12px; }
+.guestbook-feed li p { margin: 2px 0 0; line-height: 1.5; font-size: 14px; }
 .discussion {
   width: min(100%, 840px);
   margin: 0 auto;

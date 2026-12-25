@@ -151,3 +151,10 @@
     }
   }
 }
+.back-top-fade-enter-active, .back-top-fade-leave-active {
+  transition: opacity .18s ease, translate .18s ease;
+}
+.back-top-fade-enter-from, .back-top-fade-leave-to { opacity: 0; translate: 0 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .back-top-fade-enter-active, .back-top-fade-leave-active { transition: none; }
+}
