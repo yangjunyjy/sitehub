@@ -22,10 +22,12 @@ func NewAdminProjectsLogic(ctx context.Context, s *svc.ServiceContext) *AdminPro
 }
 
 func (l *AdminProjectsLogic) AdminProjects(req *types.AdminProjectsRequest) (*types.Response, error) {
-	if _, err := l.svcCtx.Require(l.ctx, "blog:project:list", "admin", false); err != nil {
+	actor, err := l.svcCtx.Require(l.ctx, "blog:project:list", "admin", false)
+	if err != nil {
 		return nil, err
 	}
-	value, err := l.svcCtx.Core.Projects.BrowseAdmin(domain.ProjectListQuery{
+	value, err := l.svcCtx.Core.Projects.BrowseAdmin(l.ctx, logicshared.ProjectActor(actor), domain.ProjectListQuery{
+		Category: req.Category, Tag: req.Tag, PublicationStatus: req.PublicationStatus,
 		Page: int(req.Page), PageSize: int(req.PageSize), Keyword: req.Keyword, Status: req.Status, Sort: req.Sort,
 	})
 	return logicshared.ReplyAs[payload.ProjectPage](value, err)

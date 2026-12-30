@@ -68,6 +68,7 @@ type ArticleView struct {
 	DeletedAt             *time.Time     `json:"deleted_at"`
 	Views                 uint64         `json:"views"`
 	HasUnpublishedChanges bool           `json:"has_unpublished_changes"`
+	PublishedTitle        string         `json:"published_title,omitempty"`
 }
 type ArticleListQuery struct {
 	Page, PageSize int

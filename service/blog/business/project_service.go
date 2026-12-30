@@ -1,289 +1,214 @@
 package business
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
-	"regexp"
+	"maps"
+	"slices"
 	"strings"
-	"unicode/utf8"
 
+	"sitehub/common/errorx"
 	"sitehub/service/blog/domain"
-	blogrepository "sitehub/service/blog/model"
-	blogentity "sitehub/service/blog/model/entity"
+	repository "sitehub/service/blog/model"
+	"sitehub/service/blog/model/entity"
 )
 
 type ProjectService interface {
-	BrowsePublic(domain.ProjectListQuery) (domain.ProjectPage, error)
-	PublicDetail(string) (domain.ProjectView, error)
-	BrowseAdmin(domain.ProjectListQuery) (domain.ProjectPage, error)
-	AdminDetail(uint64) (domain.ProjectView, error)
-	Save(uint64, domain.SaveProjectCommand) (domain.ProjectView, error)
-	Delete(uint64) error
+	BrowsePublic(context.Context, domain.ProjectListQuery) (domain.ProjectPage, error)
+	PublicDetail(context.Context, string) (domain.ProjectView, error)
+	BrowseAdmin(context.Context, domain.ProjectActor, domain.ProjectListQuery) (domain.ProjectPage, error)
+	AdminDetail(context.Context, domain.ProjectActor, uint64) (domain.ProjectView, error)
+	Save(context.Context, domain.ProjectActor, domain.SaveProjectCommand) (domain.ProjectView, error)
+	Delete(context.Context, domain.ProjectActor, uint64, uint64) error
 }
 
 type projectService struct {
-	repo blogrepository.ProjectRepository
+	repo repository.ProjectRepository
 }
 
-func NewProjectService(repo blogrepository.ProjectRepository) ProjectService {
+func NewProjectService(repo repository.ProjectRepository) ProjectService {
 	return &projectService{repo: repo}
 }
 
-func (s *projectService) BrowsePublic(input domain.ProjectListQuery) (domain.ProjectPage, error) {
-	items, total, err := s.repo.ListPublic(blogrepository.ProjectListQuery{
-		Keyword:  input.Keyword,
-		Category: input.Category,
-		Status:   input.Status,
-		Sort:     input.Sort,
-		Page:     input.Page,
-		PageSize: input.PageSize,
-	})
-	if err != nil {
-		return domain.ProjectPage{}, err
-	}
-	page := input.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := input.PageSize
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 20
-	}
-	result := domain.ProjectPage{Total: total, Page: page, PageSize: pageSize, Items: make([]domain.ProjectView, 0, len(items))}
-	for _, item := range items {
-		result.Items = append(result.Items, projectView(item))
-	}
-	return result, nil
+func (s *projectService) BrowsePublic(ctx context.Context, input domain.ProjectListQuery) (domain.ProjectPage, error) {
+	input.PublicationStatus = "published"
+	return s.browse(ctx, input, true)
 }
 
-func (s *projectService) PublicDetail(slug string) (domain.ProjectView, error) {
-	item, err := s.repo.GetPublicBySlug(slug)
-	if err != nil {
-		return domain.ProjectView{}, err
+func (s *projectService) BrowseAdmin(ctx context.Context, actor domain.ProjectActor, input domain.ProjectListQuery) (domain.ProjectPage, error) {
+	if actor.ID == 0 || !actor.CanRead {
+		return domain.ProjectPage{}, domain.ErrProjectForbidden
 	}
-	return projectView(item), nil
+	// Older consoles sent the publication filter in status.
+	if input.PublicationStatus == "" && validPublication(input.Status) {
+		input.PublicationStatus, input.Status = input.Status, ""
+	}
+	return s.browse(ctx, input, false)
 }
 
-func (s *projectService) BrowseAdmin(input domain.ProjectListQuery) (domain.ProjectPage, error) {
-	items, total, err := s.repo.ListAdmin(blogrepository.ProjectListQuery{
-		Keyword:  input.Keyword,
-		Status:   input.Status,
-		Sort:     input.Sort,
-		Page:     input.Page,
-		PageSize: input.PageSize,
-	})
-	if err != nil {
-		return domain.ProjectPage{}, err
+func (s *projectService) browse(ctx context.Context, q domain.ProjectListQuery, public bool) (domain.ProjectPage, error) {
+	q.Keyword = strings.TrimSpace(q.Keyword)
+	q.Category = strings.TrimSpace(q.Category)
+	q.Tag = strings.TrimSpace(q.Tag)
+	q.Status = strings.TrimSpace(q.Status)
+	if q.Page == 0 {
+		q.Page = 1
 	}
-	page, pageSize := input.Page, input.PageSize
-	if page < 1 {
-		page = 1
+	if q.PageSize == 0 {
+		q.PageSize = 20
 	}
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 20
+	if q.Page < 1 || q.Page > 1_000_000 || q.PageSize < 1 || q.PageSize > 100 {
+		return domain.ProjectPage{}, errorx.Invalid("专栏分页参数无效，每页最多 100 条")
 	}
-	result := domain.ProjectPage{Total: total, Page: page, PageSize: pageSize, Items: make([]domain.ProjectView, 0, len(items))}
-	for _, item := range items {
-		result.Items = append(result.Items, projectView(item))
+	if (q.Status != "" && !validProjectStatus(q.Status)) || (q.PublicationStatus != "" && !validPublication(q.PublicationStatus)) {
+		return domain.ProjectPage{}, errorx.Invalid("专栏筛选状态无效")
 	}
-	return result, nil
-}
-
-func (s *projectService) AdminDetail(id uint64) (domain.ProjectView, error) {
-	item, err := s.repo.GetByID(id)
-	if err != nil {
-		return domain.ProjectView{}, err
+	if q.Sort != "" && q.Sort != "featured" && q.Sort != "latest" && q.Sort != "oldest" {
+		return domain.ProjectPage{}, errorx.Invalid("专栏排序方式无效")
 	}
-	return projectView(item), nil
-}
-
-func (s *projectService) Save(actorID uint64, input domain.SaveProjectCommand) (domain.ProjectView, error) {
-	if strings.TrimSpace(input.Title) == "" || !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._~-]*$`).MatchString(input.Slug) {
-		return domain.ProjectView{}, fmt.Errorf("项目标题和 slug 格式无效")
-	}
-	if input.Progress > 100 {
-		input.Progress = 100
-	}
-	if input.PublicationStatus == "" {
-		input.PublicationStatus = "draft"
-	}
-	if input.PublicationStatus != "draft" && input.PublicationStatus != "published" && input.PublicationStatus != "archived" {
-		return domain.ProjectView{}, fmt.Errorf("项目发布状态无效")
-	}
-	if input.Category == "" {
-		input.Category = "技术专题"
-	}
-	if input.Status == "" {
-		input.Status = "规划中"
-	}
-	var result domain.ProjectView
-	err := s.repo.WithTransaction(func(repo blogrepository.ProjectRepository) error {
-		project := &blogentity.ProjectColumn{
-			ID:                input.ID,
-			Title:             strings.TrimSpace(input.Title),
-			Slug:              strings.TrimSpace(input.Slug),
-			Cover:             strings.TrimSpace(input.Cover),
-			Summary:           strings.TrimSpace(input.Summary),
-			Description:       strings.TrimSpace(input.Description),
-			Category:          strings.TrimSpace(input.Category),
-			Status:            strings.TrimSpace(input.Status),
-			Progress:          input.Progress,
-			Tags:              encodeTags(input.Tags),
-			Featured:          input.Featured,
-			PublicationStatus: input.PublicationStatus,
-			AuthorID:          actorID,
-			AuthorName:        strings.TrimSpace(input.AuthorName),
-			UpdatedBy:         actorID,
-		}
-		if input.ID != 0 {
-			existing, err := repo.GetByID(input.ID)
-			if err != nil {
-				return err
-			}
-			project.CreatedAt = existing.CreatedAt
-			project.CreatedBy = existing.CreatedBy
-			project.AuthorID = existing.AuthorID
-			if project.AuthorName == "" {
-				project.AuthorName = existing.AuthorName
-			}
-		}
-		if project.CreatedBy == 0 {
-			project.CreatedBy = actorID
-		}
-		if err := repo.SaveColumn(project); err != nil {
-			return err
-		}
-		if err := repo.DeleteStages(project.ID); err != nil {
-			return err
-		}
-		for stageIndex, inputStage := range input.Stages {
-			stage := &blogentity.ProjectStage{ProjectID: project.ID, Title: strings.TrimSpace(inputStage.Title), Description: strings.TrimSpace(inputStage.Description), SortOrder: inputStage.SortOrder}
-			if stage.Title == "" {
-				stage.Title = fmt.Sprintf("阶段 %d", stageIndex+1)
-			}
-			if stage.SortOrder == 0 {
-				stage.SortOrder = stageIndex
-			}
-			if err := repo.SaveStage(stage); err != nil {
-				return err
-			}
-			for articleIndex, inputArticle := range inputStage.Articles {
-				if inputArticle.ArticleID == 0 {
-					return fmt.Errorf("阶段 %d 存在无效文章", stageIndex+1)
-				}
-				exists, err := repo.ArticleExists(inputArticle.ArticleID)
-				if err != nil {
-					return err
-				}
-				if !exists {
-					return fmt.Errorf("文章 %d 不存在", inputArticle.ArticleID)
-				}
-				order := inputArticle.SortOrder
-				if order == 0 {
-					order = articleIndex
-				}
-				if err := repo.SaveChapter(&blogentity.ProjectChapter{ProjectID: project.ID, StageID: stage.ID, ArticleID: inputArticle.ArticleID, SortOrder: order, Required: inputArticle.Required}); err != nil {
-					return err
-				}
-			}
-		}
-		updated, err := repo.GetByID(project.ID)
+	page := domain.ProjectPage{Page: q.Page, PageSize: q.PageSize}
+	err := s.repo.WithContext(ctx).WithTransaction(func(repo repository.ProjectRepository) error {
+		rows, total, err := repo.List(q, public)
 		if err != nil {
 			return err
 		}
-		result = projectView(updated)
+		page.Total = total
+		for _, row := range rows {
+			view := projectView(&row.ProjectColumn, public)
+			view.ArticleCount, view.StageCount = row.ArticleCount, row.StageCount
+			page.Items = append(page.Items, view)
+		}
+		if public {
+			// Options cover every published project, independent of the current page or filters.
+			facets, err := repo.PublicFacets()
+			if err != nil {
+				return err
+			}
+			page.Categories, page.Tags = projectOptions(facets)
+		}
 		return nil
 	})
-	return result, err
-}
-
-func (s *projectService) Delete(id uint64) error {
-	if id == 0 {
-		return fmt.Errorf("项目 ID 必须大于 0")
+	if err != nil {
+		return domain.ProjectPage{}, err
 	}
-	return s.repo.Delete(id)
+	return page, nil
 }
 
-func projectView(item *blogentity.ProjectColumn) domain.ProjectView {
+func projectOptions(facets []repository.ProjectFacet) ([]domain.ProjectCategory, []string) {
+	counts := make(map[string]int)
+	tags := make(map[string]bool)
+	for _, item := range facets {
+		if item.Category != "" {
+			counts[item.Category]++
+		}
+		for _, tag := range decodeTags(item.Tags) {
+			tags[tag] = true
+		}
+	}
+	var categories []domain.ProjectCategory
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		categories = append(categories, domain.ProjectCategory{Name: name, Count: counts[name]})
+	}
+	slices.SortStableFunc(categories, func(a, b domain.ProjectCategory) int { return b.Count - a.Count })
+	return categories, slices.Sorted(maps.Keys(tags))
+}
+
+func (s *projectService) PublicDetail(ctx context.Context, slug string) (domain.ProjectView, error) {
+	slug = strings.TrimSpace(slug)
+	if !validProjectSlug(slug) {
+		return domain.ProjectView{}, errorx.Invalid("专栏 URL 标识无效")
+	}
+	return s.detail(ctx, 0, slug, false)
+}
+
+func (s *projectService) AdminDetail(ctx context.Context, actor domain.ProjectActor, id uint64) (domain.ProjectView, error) {
+	if actor.ID == 0 || !actor.CanRead {
+		return domain.ProjectView{}, domain.ErrProjectForbidden
+	}
+	if id == 0 {
+		return domain.ProjectView{}, errorx.Invalid("专栏 ID 必须大于 0")
+	}
+	return s.detail(ctx, id, "", actor.CanReadArticles)
+}
+
+func (s *projectService) detail(ctx context.Context, id uint64, slug string, canReadDrafts bool) (domain.ProjectView, error) {
+	var result domain.ProjectView
+	err := s.repo.WithContext(ctx).WithTransaction(func(repo repository.ProjectRepository) error {
+		var item *entity.ProjectColumn
+		var err error
+		if slug != "" {
+			item, err = repo.GetPublicBySlug(slug)
+		} else {
+			item, err = repo.GetByID(id)
+		}
+		if err != nil {
+			return err
+		}
+		result, err = projectDetail(repo, item, slug != "", canReadDrafts)
+		return err
+	})
+	if err != nil {
+		return domain.ProjectView{}, err
+	}
+	return result, nil
+}
+
+func projectView(item *entity.ProjectColumn, public bool) domain.ProjectView {
 	view := domain.ProjectView{
-		ID:                item.ID,
-		Slug:              item.Slug,
-		Title:             item.Title,
-		Cover:             item.Cover,
-		Summary:           item.Summary,
-		Description:       item.Description,
-		Category:          item.Category,
-		Status:            item.Status,
-		Progress:          item.Progress,
-		Tags:              decodeTags(item.Tags),
-		Featured:          item.Featured,
-		PublicationStatus: item.PublicationStatus,
-		UpdatedAt:         item.UpdatedAt,
-		ArticleCount:      0,
-		StageCount:        len(item.Stages),
-		Stages:            make([]domain.ProjectStageView, 0, len(item.Stages)),
+		ID: item.ID, Slug: item.Slug, Title: item.Title, Summary: item.Summary, Description: item.Description,
+		Cover: item.Cover, DemoURL: item.DemoURL, RepoURL: item.RepoURL, SortOrder: item.SortOrder,
+		Category: item.Category, Status: item.Status, Progress: item.Progress, Tags: decodeTags(item.Tags),
+		Featured: item.Featured, PublicationStatus: item.PublicationStatus, UpdatedAt: item.UpdatedAt,
+		StageCount: len(item.Stages),
 	}
 	if item.AuthorID != 0 || item.AuthorName != "" {
-		view.Author = &domain.ProjectAuthor{ID: item.AuthorID, Name: item.AuthorName}
+		view.Author = &domain.ProjectAuthor{Name: item.AuthorName}
+		if !public {
+			view.Author.ID = item.AuthorID
+		}
 	}
-	for _, stage := range item.Stages {
-		stageView := domain.ProjectStageView{
-			ID:          stage.ID,
-			Title:       stage.Title,
-			Description: stage.Description,
-			Articles:    make([]domain.ProjectArticleView, 0, len(stage.Chapters)),
-		}
-		for _, chapter := range stage.Chapters {
-			if chapter.Article == nil {
-				continue
-			}
-			stageView.Articles = append(stageView.Articles, domain.ProjectArticleView{
-				ID:          chapter.Article.ID,
-				Title:       chapter.Article.Title,
-				Summary:     chapter.Article.Summary,
-				ReadingTime: readingTime(chapter.Article.Content),
-				PublishedAt: chapter.Article.PublishedAt,
-			})
-			view.ArticleCount++
-		}
-		view.Stages = append(view.Stages, stageView)
+	if !public {
+		view.Version = item.Version
 	}
 	return view
 }
 
+func projectDetail(repo repository.ProjectRepository, item *entity.ProjectColumn, public, canReadDrafts bool) (domain.ProjectView, error) {
+	rows, err := repo.Chapters(item.ID, public, canReadDrafts)
+	if err != nil {
+		return domain.ProjectView{}, err
+	}
+	byStage := make(map[uint64][]domain.ProjectArticleView, len(item.Stages))
+	for _, row := range rows {
+		article := domain.ProjectArticleView{
+			ID: row.ArticleID, Title: row.Title, Summary: row.Summary, Required: row.Required,
+			Published: row.Published, PublishedAt: row.PublishedAt, Unavailable: row.Unavailable,
+		}
+		switch {
+		case row.Unavailable:
+			article.Title = "文章已删除或不存在"
+		case row.Published:
+			article.ReadingTime = max(1, (row.Characters+449)/450)
+		case !canReadDrafts:
+			article.Title = "未公开文章"
+		}
+		byStage[row.StageID] = append(byStage[row.StageID], article)
+	}
+	view := projectView(item, public)
+	for _, stage := range item.Stages {
+		articles := byStage[stage.ID]
+		view.Stages = append(view.Stages, domain.ProjectStageView{
+			ID: stage.ID, Title: stage.Title, Description: stage.Description, Articles: articles,
+		})
+		view.ArticleCount += len(articles)
+	}
+	return view, nil
+}
+
 func decodeTags(value string) []string {
 	var tags []string
-	if json.Unmarshal([]byte(value), &tags) == nil {
-		return tags
+	if err := json.Unmarshal([]byte(value), &tags); err != nil {
+		return nil
 	}
-	if strings.TrimSpace(value) == "" {
-		return []string{}
-	}
-	parts := strings.Split(value, ",")
-	result := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if tag := strings.TrimSpace(part); tag != "" {
-			result = append(result, tag)
-		}
-	}
-	return result
-}
-
-func encodeTags(tags []string) string {
-	clean := make([]string, 0, len(tags))
-	for _, tag := range tags {
-		if value := strings.TrimSpace(tag); value != "" {
-			clean = append(clean, value)
-		}
-	}
-	data, _ := json.Marshal(clean)
-	return string(data)
-}
-
-func readingTime(content string) int {
-	minutes := utf8.RuneCountInString(content) / 450
-	if minutes < 1 {
-		return 1
-	}
-	return minutes
+	return tags
 }

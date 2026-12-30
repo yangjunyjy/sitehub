@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue';
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+const props = defineProps({ paused: Boolean });
 const canvas = ref(null);
 let dispose;
 onMounted(() => {
@@ -68,7 +69,7 @@ onMounted(() => {
   const stars = Array.from({ length: 260 }, () => ({ x: random(), y: random(), depth: random(), phase: random() * 6.28 }));
   let width, height, frame = 0, visible = true, time = 0, previous = 0;
   function aim(event) {
-    if (event.pointerType !== 'mouse' || motion.matches || !visible) return;
+    if (event.pointerType !== 'mouse' || motion.matches || props.paused || !visible) return;
     const bounds = sky.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     camera.targetX = Math.max(-1, Math.min(1, 2 * (event.clientX - bounds.left) / bounds.width - 1));
@@ -81,7 +82,7 @@ onMounted(() => {
   function draw(now) {
     frame = 0;
     if (document.hidden || !visible) return;
-    if (!motion.matches) {
+    if (!motion.matches && !props.paused) {
       const elapsed = previous ? Math.min(80, now - previous) / 1000 : 0;
       const follow = 1 - Math.exp(-elapsed * 5);
       camera.horizontal += (camera.targetX - camera.horizontal) * follow;
@@ -156,7 +157,7 @@ onMounted(() => {
     context.globalAlpha = 1;
   }
   function changeMotion() {
-    if (motion.matches) {
+    if (motion.matches || props.paused) {
       cancelAnimationFrame(frame);
       frame = 0;
       previous = 0;
@@ -181,6 +182,7 @@ onMounted(() => {
   }
   const resizeObserver = new ResizeObserver(resize);
   const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); });
+  watch(() => props.paused, changeMotion);
   resize(); resizeObserver.observe(element); observer.observe(element);
   sky.addEventListener('pointermove', aim, { passive: true });
   sky.addEventListener('pointerleave', recenter);

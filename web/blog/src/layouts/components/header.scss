@@ -33,7 +33,7 @@
     pointer-events: none;
   }
   &.is-solid {
-    --menu-surface: linear-gradient(145deg, #fffdf9de, #f0ecf5d9);
+    --menu-surface: linear-gradient(145deg, #fffdf9fa, #f0ecf5fa);
     --menu-ink: #423d52;
     --menu-muted: #696378;
     --menu-edge: #807c982e;
@@ -46,6 +46,7 @@
 }
 .blog-brand {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   margin-right: auto;
@@ -105,7 +106,7 @@
 }
 @media (max-width: 900px) {
   .desktop-nav {
-    gap: 18px;
+    gap: 12px;
   }
   .blog-header {
     padding: 0 4%;
@@ -115,7 +116,7 @@
     margin-left: 0;
   }
 }
-@media (max-width: 730px) {
+@media (max-width: 820px) {
   .desktop-nav {
     display: none;
   }
@@ -134,6 +135,7 @@
   }
   .blog-header {
     height: 56px;
+    gap: 10px;
   }
   .blog-brand > span {
     font-size: 17px;

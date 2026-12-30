@@ -5,6 +5,7 @@ import { isWorkspaceRoute, workspacePath } from '../utils/workspace-route.js'
 const cacheable = new Set([
   'Dashboard',
   'ArticleList',
+  'ProjectList',
   'CategoryList',
   'TagList',
   'UserList',

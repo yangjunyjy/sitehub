@@ -119,6 +119,31 @@ func catalogForTest(t *testing.T) []MenuSeed {
 	return seeds
 }
 
+func TestProjectPagesAreRoutableButOnlyListAppearsInAdminNavigation(t *testing.T) {
+	expected := map[string]struct {
+		path, permission string
+		hidden           bool
+	}{
+		"blog/projects/index":        {"/dashboard/blog/projects", "blog:project:list", false},
+		"blog/projects/create/index": {"/dashboard/blog/projects/create", "blog:project:create", true},
+		"blog/projects/editor/index": {"/dashboard/blog/projects/editor/:id", "blog:project:list", true},
+	}
+	for _, seed := range catalogForTest(t) {
+		want, ok := expected[seed.Component]
+		if !ok || seed.System != "admin" {
+			continue
+		}
+		if seed.Path != want.path || seed.Permission != want.permission || seed.Hidden != want.hidden ||
+			(seed.Hidden && seed.Parent != "page-blog-projects-index") {
+			t.Fatalf("unexpected project page: %+v", seed)
+		}
+		delete(expected, seed.Component)
+	}
+	if len(expected) > 0 {
+		t.Fatalf("missing project pages: %v", expected)
+	}
+}
+
 func TestDiscoverNewDirectoriesAndPagesWithoutCatalogEntries(t *testing.T) {
 	files := fstest.MapFS{
 		"guides/intro/index.vue":                 {},

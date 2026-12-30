@@ -4,7 +4,7 @@ import { messages } from "@/api";
 import DiscussionComposer from "./discussion/DiscussionComposer.vue";
 import { commentParts } from "./discussion/emoji";
 import { useResource } from "@/composables/useResource";
-const props = defineProps({ articleId: String });
+const props = defineProps({ articleId: String, externalComposer: Boolean });
 const emit = defineEmits(["latest"]);
 const label = computed(() => (props.articleId ? "评论" : "留言"));
 const page = ref(1),
@@ -37,13 +37,13 @@ onMounted(() => feed.load());
   <section class="discussion" :class="{ 'guestbook-feed': !articleId }" :aria-label="label + '列表'">
     <header>
       <h2 ref="heading" tabindex="-1">
-        {{ articleId ? "文章评论" : "留言板" }}
+        {{ articleId ? "文章评论" : "全部留言" }}
       </h2>
       <span v-if="feed.data.value"
         >{{ feed.data.value.total }} 条{{ label }}</span
       >
     </header>
-    <DiscussionComposer v-if="articleId" :article-id="articleId" />
+    <DiscussionComposer v-if="articleId && !externalComposer" :article-id="articleId" />
     <p v-if="feed.loading.value && !items.length" role="status">正在读取{{ label }}…</p>
     <p v-if="feed.error.value" role="alert">
       {{ feed.error.value }} <button @click="feed.load()">重试</button>
@@ -51,7 +51,7 @@ onMounted(() => feed.load());
     <ol v-else-if="items.length" :aria-busy="feed.loading.value">
       <li v-for="item in items" :key="item.id">
         <span class="avatar" aria-hidden="true">{{
-          (item.nickname || "读者").slice(0, 1)
+          Array.from(item.nickname || "读者")[0]
         }}</span>
         <div>
           <div class="byline">
@@ -77,7 +77,9 @@ onMounted(() => feed.load());
         </div>
       </li>
     </ol>
-    <p v-else-if="!feed.loading.value" class="empty">还没有{{ label }}。</p>
+    <p v-else-if="!feed.loading.value" class="empty">
+      {{ articleId ? "还没有评论。" : "还没有留言，来写下第一条问候吧。" }}
+    </p>
     <nav v-if="pages > 1" :aria-label="label + '分页'">
       <button
         :disabled="page <= 1 || feed.loading.value"
@@ -93,7 +95,7 @@ onMounted(() => feed.load());
         下一页
       </button>
     </nav>
-    <DiscussionComposer v-if="!articleId" />
+    <DiscussionComposer v-if="!articleId && !externalComposer" />
   </section>
 </template>
 <style scoped>

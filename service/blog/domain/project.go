@@ -1,14 +1,26 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrProjectForbidden = errors.New("没有执行该专栏操作的权限")
+
+type ProjectActor struct {
+	ID                                                        uint64
+	CanRead, CanCreate, CanUpdate, CanDelete, CanReadArticles bool
+}
 
 type ProjectListQuery struct {
-	Keyword  string
-	Category string
-	Status   string
-	Sort     string
-	Page     int
-	PageSize int
+	PublicationStatus string
+	Tag               string
+	Keyword           string
+	Category          string
+	Status            string
+	Sort              string
+	Page              int
+	PageSize          int
 }
 
 type ProjectAuthor struct {
@@ -17,6 +29,9 @@ type ProjectAuthor struct {
 }
 
 type ProjectArticleView struct {
+	Required    bool       `json:"required"`
+	Published   bool       `json:"published"`
+	Unavailable bool       `json:"unavailable,omitempty"`
 	ID          uint64     `json:"id"`
 	Title       string     `json:"title"`
 	Summary     string     `json:"summary"`
@@ -32,6 +47,10 @@ type ProjectStageView struct {
 }
 
 type ProjectView struct {
+	Version           uint64             `json:"version,omitempty"`
+	SortOrder         int                `json:"sortOrder"`
+	DemoURL           string             `json:"demoUrl"`
+	RepoURL           string             `json:"repoUrl"`
 	ID                uint64             `json:"id"`
 	Slug              string             `json:"slug"`
 	Title             string             `json:"title"`
@@ -51,11 +70,18 @@ type ProjectView struct {
 	Stages            []ProjectStageView `json:"stages"`
 }
 
+type ProjectCategory struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
 type ProjectPage struct {
-	Items    []ProjectView `json:"items"`
-	Total    int64         `json:"total"`
-	Page     int           `json:"page"`
-	PageSize int           `json:"pageSize"`
+	Categories []ProjectCategory `json:"categories"`
+	Tags       []string          `json:"tags"`
+	Items      []ProjectView     `json:"items"`
+	Total      int64             `json:"total"`
+	Page       int               `json:"page"`
+	PageSize   int               `json:"pageSize"`
 }
 
 type ProjectChapterInput struct {
@@ -65,6 +91,7 @@ type ProjectChapterInput struct {
 }
 
 type ProjectStageInput struct {
+	ID          uint64                `json:"id"`
 	Title       string                `json:"title"`
 	Description string                `json:"description"`
 	SortOrder   int                   `json:"sortOrder"`
@@ -72,6 +99,10 @@ type ProjectStageInput struct {
 }
 
 type SaveProjectCommand struct {
+	Version           *uint64             `json:"version"`
+	SortOrder         int                 `json:"sortOrder"`
+	DemoURL           string              `json:"demoUrl"`
+	RepoURL           string              `json:"repoUrl"`
 	ID                uint64              `json:"id"`
 	Title             string              `json:"title"`
 	Slug              string              `json:"slug"`

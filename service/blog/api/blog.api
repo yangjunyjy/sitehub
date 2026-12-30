@@ -136,6 +136,7 @@ type PublicArticleRequest {
 }
 
 type PublicProjectsRequest {
+	Tag      string `form:"tag,optional"`
 	Page     int64  `form:"page,optional"`
 	PageSize int64  `form:"pageSize,optional"`
 	Keyword  string `form:"keyword,optional"`
@@ -149,11 +150,14 @@ type PublicProjectRequest {
 }
 
 type AdminProjectsRequest {
-	Page     int64  `form:"page,optional"`
-	PageSize int64  `form:"pageSize,optional"`
-	Keyword  string `form:"keyword,optional"`
-	Status   string `form:"status,optional"`
-	Sort     string `form:"sort,optional"`
+	PublicationStatus string `form:"publicationStatus,optional"`
+	Category          string `form:"category,optional"`
+	Tag               string `form:"tag,optional"`
+	Page              int64  `form:"page,optional"`
+	PageSize          int64  `form:"pageSize,optional"`
+	Keyword           string `form:"keyword,optional"`
+	Status            string `form:"status,optional"`
+	Sort              string `form:"sort,optional"`
 }
 
 type AdminProjectRequest {
@@ -162,36 +166,42 @@ type AdminProjectRequest {
 
 type ProjectChapterInput {
 	ArticleID uint64 `json:"articleId"`
-	SortOrder int `json:"sortOrder,optional"`
-	Required bool `json:"required,optional"`
+	SortOrder int    `json:"sortOrder,optional"`
+	Required  bool   `json:"required,optional"`
 }
 
 type ProjectStageInput {
-	Title string `json:"title"`
-	Description string `json:"description,optional"`
-	SortOrder int `json:"sortOrder,optional"`
-	Articles []ProjectChapterInput `json:"articles,optional"`
+	ID          uint64                `json:"id,optional"`
+	Title       string                `json:"title"`
+	Description string                `json:"description,optional"`
+	SortOrder   int                   `json:"sortOrder,optional"`
+	Articles    []ProjectChapterInput `json:"articles,optional"`
 }
 
 type SaveProjectRequest {
-	ID uint64 `json:"id,optional"`
-	Title string `json:"title"`
-	Slug string `json:"slug"`
-	Cover string `json:"cover,optional"`
-	Summary string `json:"summary,optional"`
-	Description string `json:"description,optional"`
-	Category string `json:"category,optional"`
-	Status string `json:"status,optional"`
-	Progress uint8 `json:"progress,optional"`
-	Tags []string `json:"tags,optional"`
-	Featured bool `json:"featured,optional"`
-	PublicationStatus string `json:"publicationStatus,optional"`
-	AuthorName string `json:"authorName,optional"`
-	Stages []ProjectStageInput `json:"stages,optional"`
+	ID                uint64              `json:"id,optional"`
+	Version           *uint64             `json:"version,optional"`
+	SortOrder         int                 `json:"sortOrder,optional"`
+	DemoURL           string              `json:"demoUrl,optional"`
+	RepoURL           string              `json:"repoUrl,optional"`
+	Title             string              `json:"title"`
+	Slug              string              `json:"slug"`
+	Cover             string              `json:"cover,optional"`
+	Summary           string              `json:"summary,optional"`
+	Description       string              `json:"description,optional"`
+	Category          string              `json:"category,optional"`
+	Status            string              `json:"status,optional"`
+	Progress          uint8               `json:"progress,optional"`
+	Tags              []string            `json:"tags,optional"`
+	Featured          bool                `json:"featured,optional"`
+	PublicationStatus string              `json:"publicationStatus,optional"`
+	AuthorName        string              `json:"authorName,optional"`
+	Stages            []ProjectStageInput `json:"stages,optional"`
 }
 
 type DeleteProjectRequest {
-	ID uint64 `json:"id"`
+	ID      uint64 `json:"id"`
+	Version uint64 `json:"version"`
 }
 
 type AdminArticlesRequest {
@@ -368,7 +378,7 @@ service blog-api {
 }
 
 @server (
-	group: projects-admin
+	group:  projects
 	prefix: /v1/blog/admin
 )
 service blog-api {
@@ -442,7 +452,13 @@ service blog-api {
 
 	@handler RecentArticles
 	get /articles/recent (RecentArticlesRequest) returns (Response)
+}
 
+@server (
+	group:  projects
+	prefix: /v1/blog
+)
+service blog-api {
 	@handler PublicProjects
 	get /projects (PublicProjectsRequest) returns (Response)
 

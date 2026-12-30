@@ -1,0 +1,7 @@
+{
+  "name": "编辑项目专栏",
+  "permission": "blog:project:list",
+  "sort": 13,
+  "hidden": true,
+  "path": "/dashboard/blog/projects/editor/:id"
+}

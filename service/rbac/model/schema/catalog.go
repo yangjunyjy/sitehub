@@ -77,7 +77,7 @@ func SeedCatalog(db *gorm.DB) error {
 		if err := tx.Model(&entity.SysMenu{}).Where("component = ? AND system_code = ?", "blog/articles/editor/[id]/index", "admin").Update("component", "blog/articles/editor/index").Error; err != nil {
 			return err
 		}
-		var previousFriendsMenu uint64
+		var previousFriendsMenu, previousProjectsMenu uint64
 		ids := make(map[string]uint64)
 		seeds, err := MenuCatalog()
 		if err != nil {
@@ -103,6 +103,19 @@ func SeedCatalog(db *gorm.DB) error {
 						return err
 					}
 				}
+				if previousProjectsMenu != 0 && (seed.Component == "blog/projects/create/index" || seed.Component == "blog/projects/editor/index") {
+					// These pages used to be a drawer on the list. Only migrate roles that
+					// already held both the list page and the corresponding permission.
+					if err = tx.Exec(`INSERT INTO sys_role_menu (role_id, menu_id, created_at)
+						SELECT DISTINCT parent.role_id, ?, CURRENT_TIMESTAMP
+						FROM sys_role_menu parent
+						JOIN sys_role_menu grant_row ON grant_row.role_id = parent.role_id
+						JOIN sys_menu m ON m.id = grant_row.menu_id
+						WHERE parent.menu_id = ? AND m.system_code = 'admin' AND m.deleted = 0
+							AND m.status = 1 AND m.perms = ?`, current.ID, previousProjectsMenu, seed.Permission).Error; err != nil {
+						return err
+					}
+				}
 				if seed.Hidden {
 					if err = tx.Model(&current).Update("is_visible", false).Error; err != nil {
 						return err
@@ -112,6 +125,9 @@ func SeedCatalog(db *gorm.DB) error {
 				return err
 			} else if seed.Component == "blog/friends/index" {
 				previousFriendsMenu = current.ID
+			} else if seed.Component == "blog/projects/index" && current.Status == 1 && current.Deleted == 0 &&
+				current.SystemCode == "admin" && current.Component == seed.Component && current.Permission == "blog:project:list" {
+				previousProjectsMenu = current.ID
 			}
 			ids[seed.Code] = current.ID
 		}

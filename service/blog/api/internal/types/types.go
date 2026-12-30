@@ -31,6 +31,21 @@ type AdminArticlesRequest struct {
 	Trash      bool     `form:"trash,optional"`
 }
 
+type AdminProjectRequest struct {
+	ID uint64 `form:"id,optional"`
+}
+
+type AdminProjectsRequest struct {
+	PublicationStatus string `form:"publicationStatus,optional"`
+	Category          string `form:"category,optional"`
+	Tag               string `form:"tag,optional"`
+	Page              int64  `form:"page,optional"`
+	PageSize          int64  `form:"pageSize,optional"`
+	Keyword           string `form:"keyword,optional"`
+	Status            string `form:"status,optional"`
+	Sort              string `form:"sort,optional"`
+}
+
 type ApplyArticleActionRequest struct {
 	ID          uint64  `json:"id,optional"`
 	Version     uint64  `json:"version,optional"`
@@ -89,10 +104,6 @@ type CreateFavoriteFolderRequest struct {
 	Name string `json:"name"`
 }
 
-type DeleteFavoriteFolderRequest struct {
-	FolderID uint64 `json:"folderId"`
-}
-
 type CreateTagRequest struct {
 	Name        string  `json:"name,optional"`
 	Slug        string  `json:"slug,optional"`
@@ -101,6 +112,15 @@ type CreateTagRequest struct {
 
 type DeleteCategoryRequest struct {
 	ID uint64 `json:"id,optional"`
+}
+
+type DeleteFavoriteFolderRequest struct {
+	FolderID uint64 `json:"folderId"`
+}
+
+type DeleteProjectRequest struct {
+	ID      uint64 `json:"id"`
+	Version uint64 `json:"version"`
 }
 
 type DeleteTagRequest struct {
@@ -191,35 +211,6 @@ type LocalFileRequest struct {
 	Name string `path:"name"`
 }
 
-type PublicArticleRequest struct {
-	ID uint64 `form:"id,optional"`
-}
-
-type PublicProjectsRequest struct {
-	Page     int64  `form:"page,optional"`
-	PageSize int64  `form:"pageSize,optional"`
-	Keyword  string `form:"keyword,optional"`
-	Category string `form:"category,optional"`
-	Status   string `form:"status,optional"`
-	Sort     string `form:"sort,optional"`
-}
-
-type PublicProjectRequest struct {
-	Slug string `form:"slug,optional"`
-}
-
-type AdminProjectsRequest struct {
-	Page     int64  `form:"page,optional"`
-	PageSize int64  `form:"pageSize,optional"`
-	Keyword  string `form:"keyword,optional"`
-	Status   string `form:"status,optional"`
-	Sort     string `form:"sort,optional"`
-}
-
-type AdminProjectRequest struct {
-	ID uint64 `form:"id,optional"`
-}
-
 type ProjectChapterInput struct {
 	ArticleID uint64 `json:"articleId"`
 	SortOrder int    `json:"sortOrder,optional"`
@@ -227,31 +218,15 @@ type ProjectChapterInput struct {
 }
 
 type ProjectStageInput struct {
+	ID          uint64                `json:"id,optional"`
 	Title       string                `json:"title"`
 	Description string                `json:"description,optional"`
 	SortOrder   int                   `json:"sortOrder,optional"`
 	Articles    []ProjectChapterInput `json:"articles,optional"`
 }
 
-type SaveProjectRequest struct {
-	ID                uint64              `json:"id,optional"`
-	Title             string              `json:"title"`
-	Slug              string              `json:"slug"`
-	Cover             string              `json:"cover,optional"`
-	Summary           string              `json:"summary,optional"`
-	Description       string              `json:"description,optional"`
-	Category          string              `json:"category,optional"`
-	Status            string              `json:"status,optional"`
-	Progress          uint8               `json:"progress,optional"`
-	Tags              []string            `json:"tags,optional"`
-	Featured          bool                `json:"featured,optional"`
-	PublicationStatus string              `json:"publicationStatus,optional"`
-	AuthorName        string              `json:"authorName,optional"`
-	Stages            []ProjectStageInput `json:"stages,optional"`
-}
-
-type DeleteProjectRequest struct {
-	ID uint64 `json:"id"`
+type PublicArticleRequest struct {
+	ID uint64 `form:"id,optional"`
 }
 
 type PublicArticlesRequest struct {
@@ -263,6 +238,20 @@ type PublicArticlesRequest struct {
 	CategoryID uint64   `form:"categoryID,optional"`
 	TagIDs     []uint64 `form:"tagIDs,optional"`
 	Trash      bool     `form:"trash,optional"`
+}
+
+type PublicProjectRequest struct {
+	Slug string `form:"slug,optional"`
+}
+
+type PublicProjectsRequest struct {
+	Tag      string `form:"tag,optional"`
+	Page     int64  `form:"page,optional"`
+	PageSize int64  `form:"pageSize,optional"`
+	Keyword  string `form:"keyword,optional"`
+	Category string `form:"category,optional"`
+	Status   string `form:"status,optional"`
+	Sort     string `form:"sort,optional"`
 }
 
 type RecentArticlesRequest struct {
@@ -296,6 +285,27 @@ type SaveDraftRequest struct {
 	Version   uint64       `json:"version,optional"`
 	RequestID string       `json:"requestID,optional"`
 	Input     ArticleInput `json:"input,optional"`
+}
+
+type SaveProjectRequest struct {
+	ID                uint64              `json:"id,optional"`
+	Version           *uint64             `json:"version,optional"`
+	SortOrder         int                 `json:"sortOrder,optional"`
+	DemoURL           string              `json:"demoUrl,optional"`
+	RepoURL           string              `json:"repoUrl,optional"`
+	Title             string              `json:"title"`
+	Slug              string              `json:"slug"`
+	Cover             string              `json:"cover,optional"`
+	Summary           string              `json:"summary,optional"`
+	Description       string              `json:"description,optional"`
+	Category          string              `json:"category,optional"`
+	Status            string              `json:"status,optional"`
+	Progress          uint8               `json:"progress,optional"`
+	Tags              []string            `json:"tags,optional"`
+	Featured          bool                `json:"featured,optional"`
+	PublicationStatus string              `json:"publicationStatus,optional"`
+	AuthorName        string              `json:"authorName,optional"`
+	Stages            []ProjectStageInput `json:"stages,optional"`
 }
 
 type SearchArticlesRequest struct {

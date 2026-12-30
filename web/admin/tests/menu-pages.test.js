@@ -88,6 +88,8 @@ test("page discovery uses actual index.vue files and exact component paths", () 
     "system/users/index",
     "blog/articles/create/index",
     "blog/articles/editor/index",
+    "blog/projects/create/index",
+    "blog/projects/editor/index",
     "product/docs/editor/index",
     "product/downloads/index",
   ])
@@ -212,6 +214,25 @@ test("workspace links follow renamed home, profile and parametrized editor recor
   assert.equal(router.currentRoute.value.fullPath, "/stories/7/edit?from=drafts");
   await router.push(router.page("system/users/index"));
   assert.equal(router.currentRoute.value.name, "Forbidden");
+});
+
+test("project editors support direct entry through hidden menus and apply the create permission", async () => {
+  const { router, rbac } = setup([
+    menu(1, "/columns", "blog/projects/index"),
+    menu(2, "/columns/new", "blog/projects/create/index", { is_visible: false, permission: "blog:project:create" }),
+    menu(3, "/columns/:id/edit", "blog/projects/editor/index", { is_visible: false, permission: "blog:project:list" }),
+  ]);
+  rbac.permissions = ["blog:project:list"];
+  await router.push("/columns/18446744073709551615/edit");
+  assert.equal(router.currentRoute.value.meta.componentPath, "blog/projects/editor/index");
+  assert.equal(router.currentRoute.value.params.id, "18446744073709551615");
+  await router.push(router.page("blog/projects/create/index"));
+  assert.equal(router.currentRoute.value.name, "Forbidden");
+  rbac.permissions.push("blog:project:create");
+  await router.push(router.page("blog/projects/create/index"));
+  assert.equal(router.currentRoute.value.path, "/columns/new");
+  await router.push(router.page("blog/projects/index"));
+  assert.equal(router.currentRoute.value.path, "/columns");
 });
 
 test("navigation preserves only backend hierarchy, paths, order and visibility", () => {

@@ -1,0 +1,7 @@
+{
+  "name": "新建项目专栏",
+  "permission": "blog:project:create",
+  "sort": 12,
+  "hidden": true,
+  "path": "/dashboard/blog/projects/create"
+}

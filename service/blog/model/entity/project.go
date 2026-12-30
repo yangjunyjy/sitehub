@@ -5,6 +5,10 @@ import "time"
 // ProjectColumn represents a public project-based article collection.
 type ProjectColumn struct {
 	ID                uint64         `gorm:"primaryKey;autoIncrement" json:"id"`
+	Version           uint64         `gorm:"not null;default:1" json:"version"`
+	SortOrder         int            `gorm:"not null;default:0" json:"sortOrder"`
+	DemoURL           string         `gorm:"type:text" json:"demoUrl"`
+	RepoURL           string         `gorm:"type:text" json:"repoUrl"`
 	Title             string         `gorm:"size:200;not null" json:"title"`
 	Slug              string         `gorm:"size:200;not null;uniqueIndex" json:"slug"`
 	Cover             string         `gorm:"type:text" json:"cover"`

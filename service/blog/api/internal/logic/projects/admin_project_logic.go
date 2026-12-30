@@ -21,9 +21,10 @@ func NewAdminProjectLogic(ctx context.Context, s *svc.ServiceContext) *AdminProj
 }
 
 func (l *AdminProjectLogic) AdminProject(req *types.AdminProjectRequest) (*types.Response, error) {
-	if _, err := l.svcCtx.Require(l.ctx, "blog:project:list", "admin", false); err != nil {
+	actor, err := l.svcCtx.Require(l.ctx, "blog:project:list", "admin", false)
+	if err != nil {
 		return nil, err
 	}
-	value, err := l.svcCtx.Core.Projects.AdminDetail(req.ID)
+	value, err := l.svcCtx.Core.Projects.AdminDetail(l.ctx, logicshared.ProjectActor(actor), req.ID)
 	return logicshared.ReplyAs[payload.ProjectView](value, err)
 }

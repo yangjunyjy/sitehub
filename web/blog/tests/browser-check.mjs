@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { checkJournalLayout } from "./journal-layout.mjs";
+import { checkProjects } from "./projects.mjs";
 import { readerArticle, checkReaderLayout } from "./reader-layout.mjs";
 import { createFrontendServer } from "../server/server.mjs";
 
@@ -364,7 +365,7 @@ try {
   await page.getByRole("button", {name:"删除收藏夹"}).click();
   await page.getByRole("button", {name:"确认删除"}).click();
   await page.getByText(/文章已归入默认收藏夹/).waitFor();
-  assert.equal(await page.getByRole("button", {name:/技术笔记/}).count(), 0);
+  await page.getByRole("button", {name:/技术笔记/}).waitFor({ state: "detached" });
   await page.getByRole("link", {name:/Isolated article fixture/}).click();
   await page.getByRole("button", {name:/^已收藏/}).click();
   await dialog.getByRole("button", {name:"取消收藏"}).click();
@@ -391,6 +392,9 @@ try {
   await page.goto(origin + "/messages", { waitUntil: "networkidle" });
   assert.equal(await page.getByLabel('留言内容').count(), 0);
   assert(await page.locator('.message-universe canvas').isVisible());
+  const writeMessage = page.getByRole("button", { name: "写留言", exact: true });
+  const composerBounds = await writeMessage.boundingBox();
+  assert(composerBounds.y + composerBounds.height <= page.viewportSize().height, "Writing a message should not require scrolling past the sky");
   const streak = page.locator('.message-meteor').first();
   await streak.getByText('新到的星光').waitFor();
   const start = await streak.boundingBox();
@@ -431,11 +435,19 @@ try {
   await page.waitForTimeout(100);
   assert.equal(await galaxy.evaluate(canvas => canvas.toDataURL()) === stillFrame, true, 'Reduced motion keeps the galaxy still during pointer movement');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole("button", { name: "暂停星空动画" }).click();
+  const pausedFrame = await galaxy.evaluate(canvas => canvas.toDataURL());
+  const pausedPosition = await streak.boundingBox();
+  await page.mouse.move(middle, bounds.y + bounds.height * .2);
+  await page.waitForTimeout(100);
+  assert(await galaxy.evaluate(canvas => canvas.toDataURL()) === pausedFrame);
+  assert.deepEqual(await streak.boundingBox(), pausedPosition);
+  await page.getByRole("button", { name: "继续星空动画" }).click();
   await page.getByRole('button', { name: '下一页' }).click();
   await page.getByText('前一页的星光').waitFor();
   assert.equal(await page.locator('#guestbook .avatar').first().evaluate(el => getComputedStyle(el).color), 'rgb(93, 76, 150)');
   assert.equal(await streak.locator('span').textContent(), '新到的星光');
-  await page.getByRole('button', { name: '写留言' }).click();
+  await writeMessage.click();
   await page
     .getByLabel("留言内容", { exact: true })
     .fill("Isolated browser test");
@@ -575,6 +587,7 @@ try {
   await page.getByRole('heading', { name: '切回博客后继续播放' }).waitFor();
   await checkMeteorFlight();
   await checkReaderLayout({browser,page,apiFixture,artifacts,origin});
+  await checkProjects({page,origin});
   customPaths=true;
   signedIn=false;
   await page.goto(origin+"/read/1",{waitUntil:"networkidle"});

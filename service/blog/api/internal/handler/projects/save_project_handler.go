@@ -12,7 +12,7 @@ import (
 func SaveProjectHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req types.SaveProjectRequest
-		if err := httpx.Parse(r, &req); err != nil {
+		if err := parseProjectBody(r, &req); err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)
 			return
 		}

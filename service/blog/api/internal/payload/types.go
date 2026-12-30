@@ -57,11 +57,14 @@ type ArticlePage struct {
 }
 
 type ProjectAuthor struct {
-	ID   Uint64 `json:"id"`
+	ID   Uint64 `json:"id,omitempty"`
 	Name string `json:"name"`
 }
 
 type ProjectArticle struct {
+	Required    bool       `json:"required"`
+	Published   bool       `json:"published"`
+	Unavailable bool       `json:"unavailable,omitempty"`
 	ID          Uint64     `json:"id"`
 	Title       string     `json:"title"`
 	Summary     string     `json:"summary"`
@@ -77,6 +80,10 @@ type ProjectStage struct {
 }
 
 type ProjectView struct {
+	Version           Uint64             `json:"version,omitempty"`
+	SortOrder         Int64              `json:"sortOrder"`
+	DemoURL           string             `json:"demoUrl"`
+	RepoURL           string             `json:"repoUrl"`
 	ID                Uint64             `json:"id"`
 	Slug              string             `json:"slug"`
 	Title             string             `json:"title"`
@@ -96,11 +103,18 @@ type ProjectView struct {
 	Stages            List[ProjectStage] `json:"stages"`
 }
 
+type ProjectCategory struct {
+	Name  string `json:"name"`
+	Count Int64  `json:"count"`
+}
+
 type ProjectPage struct {
-	Items    List[ProjectView] `json:"items"`
-	Total    Int64             `json:"total"`
-	Page     Int64             `json:"page"`
-	PageSize Int64             `json:"pageSize"`
+	Categories List[ProjectCategory] `json:"categories"`
+	Tags       List[string]          `json:"tags"`
+	Items      List[ProjectView]     `json:"items"`
+	Total      Int64                 `json:"total"`
+	Page       Int64                 `json:"page"`
+	PageSize   Int64                 `json:"pageSize"`
 }
 
 type ArticleStats struct {
@@ -141,6 +155,7 @@ type ArticleView struct {
 	DeletedAt             *time.Time         `json:"deleted_at"`
 	Views                 Uint64             `json:"views"`
 	HasUnpublishedChanges bool               `json:"has_unpublished_changes"`
+	PublishedTitle        string             `json:"published_title,omitempty"`
 }
 
 type AssetInfo struct {

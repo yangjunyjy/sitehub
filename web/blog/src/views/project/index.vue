@@ -1,261 +1,334 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import BlogIcon from '@/components/BlogIcon.vue';
-import ContentState from '@/components/ContentState.vue';
-import { projectDetail } from '@/api/projects';
-import { displayDate } from '@/utils/format';
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import BlogIcon from "@/components/BlogIcon.vue";
+import ContentState from "@/components/ContentState.vue";
+import { projectDetail, projectList } from "@/api/projects";
+import { usePageMeta } from "@/composables/usePageMeta";
+import { displayDate } from "@/utils/format";
+import { chapterLocation, projectChapters, projectState, saveProjectState } from "@/utils/project";
 
 const route = useRoute();
 const project = ref(null);
 const loading = ref(true);
-const error = ref('');
-const openStages = ref(new Set());
-const readArticles = ref(new Set());
-const subscribed = ref(false);
-let controller;
-let generation = 0;
+const missing = ref(false);
+const error = ref("");
+const related = ref([]);
+const brokenCover = ref(false);
+const saved = ref(false);
+const notice = ref("");
+const open = ref(new Set());
+const read = ref(new Set());
+const chapters = computed(() => projectChapters(project.value));
+const unread = computed(() => chapters.value.filter(chapter => !read.value.has(String(chapter.id))));
+const readCount = computed(() => chapters.value.length - unread.value.length);
+const minutes = computed(() => chapters.value.reduce((sum, chapter) => sum + Number(chapter.readingTime || 0), 0));
+const resume = computed(() => unread.value[0] || chapters.value[0]);
+const recent = computed(() => chapters.value.filter(chapter => Date.parse(chapter.publishedAt) > 0)
+  .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 3));
+const expanded = computed(() => project.value.stages.every(stage => open.value.has(String(stage.id))));
+const chapterTo = article => chapterLocation(project.value.slug, article);
 
-const slug = computed(() => String(route.params.slug || ''));
-const allArticles = computed(() => (project.value?.stages || []).flatMap((stage) => stage.articles || []));
-const readCount = computed(() => allArticles.value.filter((article) => readArticles.value.has(String(article.id))).length);
-const readProgress = computed(() => allArticles.value.length ? Math.round((readCount.value / allArticles.value.length) * 100) : 0);
-const currentStage = computed(() => project.value?.stages?.find((stage) => (stage.articles || []).some((article) => String(article.id) === String(route.query.article))) || null);
-const projectsRouteName = 'projects';
-const bookmarkIcon = 'bookmark';
-const plusIcon = 'plus';
-
-function storageKey(name) {
-  return `sitehub:project:${slug.value}:${name}`;
-}
-
-function restoreState() {
-  try {
-    const savedStages = JSON.parse(localStorage.getItem(storageKey('stages')) || '[]');
-    const savedArticles = JSON.parse(localStorage.getItem(storageKey('read')) || '[]');
-    openStages.value = new Set(Array.isArray(savedStages) ? savedStages : []);
-    readArticles.value = new Set(Array.isArray(savedArticles) ? savedArticles : []);
-    subscribed.value = localStorage.getItem(storageKey('subscribed')) === '1';
-  } catch {
-    openStages.value = new Set();
-    readArticles.value = new Set();
-    subscribed.value = false;
-  }
-}
-
-function persistState() {
-  try {
-    localStorage.setItem(storageKey('stages'), JSON.stringify([...openStages.value]));
-    localStorage.setItem(storageKey('read'), JSON.stringify([...readArticles.value]));
-    localStorage.setItem(storageKey('subscribed'), subscribed.value ? '1' : '0');
-  } catch {}
-}
-
-function stageOpen(stage) {
-  return openStages.value.has(stage.id);
-}
+usePageMeta(() => project.value && {
+  title: project.value.title + " · 项目专栏",
+  summary: project.value.summary || project.value.description,
+  image: !brokenCover.value && project.value.cover,
+});
 
 function toggleStage(id) {
-  const next = new Set(openStages.value);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  openStages.value = next;
-  persistState();
+  const key = String(id);
+  if (open.value.has(key)) open.value.delete(key);
+  else open.value.add(key);
+  saveProjectState(project.value.slug, "stages", [...open.value]);
+}
+function toggleAll() {
+  open.value = new Set(expanded.value ? [] : project.value.stages.map(stage => String(stage.id)));
+  saveProjectState(project.value.slug, "stages", [...open.value]);
+}
+function toggleSaved() {
+  const success = saveProjectState(project.value.slug, "subscribed", saved.value ? 0 : 1);
+  if (success) saved.value = !saved.value;
+  notice.value = success ? "" : "浏览器未允许本机存储，无法保存收藏。";
+}
+function restore(project) {
+  const { slug, stages } = project;
+  saved.value = projectState(slug, "subscribed", 0) === 1;
+  read.value = new Set(projectState(slug, "read", []));
+  const preferred = chapters.value.find(article => String(article.id) === route.query.article);
+  const stage = preferred?.stageId || resume.value?.stageId || stages[0]?.id;
+  open.value = new Set(projectState(slug, "stages", stage ? [String(stage)] : []));
+  if (preferred) open.value.add(String(preferred.stageId));
 }
 
-function chapterLocation(article) {
-  return { name: 'article', params: { id: article.id }, query: { project: slug.value, article: article.id } };
-}
-
-function markRead(article) {
-  const next = new Set(readArticles.value);
-  next.add(String(article.id));
-  readArticles.value = next;
-  persistState();
-}
-
-function toggleSubscription() {
-  subscribed.value = !subscribed.value;
-  persistState();
-}
-
-function stageProgress(stage) {
-  const articles = stage.articles || [];
-  if (!articles.length) return 0;
-  return Math.round((articles.filter((article) => readArticles.value.has(String(article.id))).length / articles.length) * 100);
-}
-
+let controller;
 async function load() {
-  const id = ++generation;
   controller?.abort();
   controller = new AbortController();
+  const { signal } = controller;
   loading.value = true;
-  error.value = '';
+  missing.value = brokenCover.value = false;
+  error.value = notice.value = "";
+  related.value = [];
   project.value = null;
   try {
-    const result = await projectDetail(slug.value, { signal: controller.signal });
-    if (id !== generation) return;
-    if (!result.data?.title || !Array.isArray(result.data?.stages)) throw new Error('专栏响应无效，请稍后重试');
-    project.value = result.data;
-    document.title = `${project.value.title} · 项目专栏 · 云间小记`;
-    restoreState();
-    if (project.value.stages[0]) openStages.value = new Set([project.value.stages[0].id, ...openStages.value]);
+    const { data } = await projectDetail(route.params.slug, { signal });
+    if (signal.aborted) return;
+    project.value = data;
+    restore(data);
   } catch (failure) {
-    if (id === generation && failure.name !== 'CanceledError' && failure.code !== 'ERR_CANCELED') error.value = failure.message;
+    if (signal.aborted) return;
+    missing.value = failure.status === 404;
+    error.value = failure.message || "专栏加载失败，请稍后重试";
+    return;
   } finally {
-    if (id === generation) loading.value = false;
+    if (!signal.aborted) loading.value = false;
+  }
+  // Recommendations are optional and independent of the directory.
+  const { category, slug } = project.value;
+  if (category) {
+    try {
+      const { data } = await projectList({ category, page: 1, pageSize: 4 }, { signal });
+      if (!signal.aborted) related.value = data.items.filter(item => item.slug !== slug).slice(0, 3);
+    } catch { /* Keep the current project readable if this secondary request fails. */ }
   }
 }
-
-watch(slug, load, { immediate: true });
-onBeforeUnmount(() => {
-  generation++;
-  controller?.abort();
-});
+watch(() => route.params.slug, load, { immediate: true });
+onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-  <main class='project-page'>
-    <ContentState v-if='loading' loading title='正在打开专栏' description='正在整理阅读目录。' />
-    <ContentState v-else-if='error' :error='error' @retry='load' />
-    <ContentState v-else-if='!project' title='找不到这个专栏' description='链接有误，或专栏已经下线。' />
-    <template v-else>
-      <section class='project-head'>
-        <div class='project-head-shell'>
-          <nav class='project-crumb' aria-label='专栏位置'>
-            <RouterLink :to='{ name: projectsRouteName }'>项目专栏</RouterLink>
-            <span aria-hidden='true'>/</span>
-            <strong>{{ project.title }}</strong>
-          </nav>
-          <div class='project-head-main'>
-            <div v-if='project.cover' class='project-head-cover' :style='{ backgroundImage: `url(${JSON.stringify(project.cover)})` }' aria-hidden='true' />
-            <div>
-              <div class='project-overline'><span>{{ project.category }}</span><i />{{ project.status }}</div>
-              <h1>{{ project.title }}</h1>
-              <p>{{ project.summary }}</p>
-              <div class='project-tags'>
-                <span v-for='tag in project.tags' :key='tag'>{{ tag }}</span>
+  <section class="project">
+    <div class="shell">
+      <nav class="crumb" aria-label="专栏位置">
+        <RouterLink :to="{ name: 'projects' }">← 项目专栏</RouterLink>
+        <template v-if="project">
+          <span>/</span>
+          <RouterLink :to="{ name: 'projects', query: { category: project.category } }">{{ project.category }}</RouterLink>
+        </template>
+      </nav>
+      <ContentState v-if="missing" title="找不到这个专栏" description="链接有误，或专栏已经下线。" />
+      <ContentState v-else-if="loading || error" :loading="loading" :error="error" @retry="load" />
+      <template v-else-if="project">
+        <header>
+          <div>
+            <h1>{{ project.title }}</h1>
+            <p v-if="project.summary">{{ project.summary }}</p>
+            <div class="byline">
+              <span v-if="project.author?.name">{{ project.author.name }}</span>
+              <span v-if="project.updatedAt">更新于 {{ displayDate(project.updatedAt) }}</span>
+              <span>{{ project.stages.length }} 个阶段 · {{ chapters.length }} 篇</span>
+            </div>
+            <div class="actions">
+              <RouterLink v-if="resume" class="primary" :to="chapterTo(resume)">
+                {{ !readCount ? '开始阅读' : unread.length ? '继续阅读' : '从头再读' }}
+                <BlogIcon name="arrow" :size="17" />
+              </RouterLink>
+              <button :aria-pressed="saved" @click="toggleSaved">
+                <BlogIcon name="bookmark" :size="16" />{{ saved ? '已在本机收藏' : '收藏到本机' }}
+              </button>
+              <span v-if="notice" role="status">{{ notice }}</span>
+            </div>
+          </div>
+          <img v-if="project.cover && !brokenCover" :src="project.cover" alt="" @error="brokenCover = true" />
+        </header>
+
+        <div class="layout">
+          <div>
+            <div class="heading">
+              <h2>专栏目录</h2>
+              <button v-if="project.stages.length > 1" @click="toggleAll">{{ expanded ? '全部收起' : '全部展开' }}</button>
+            </div>
+            <div v-if="chapters.length" class="reading">
+              <span>本机已读 {{ readCount }} / {{ chapters.length }} 篇</span>
+              <progress :value="readCount" :max="chapters.length" aria-label="阅读进度" />
+              <span v-if="minutes">全栏约 {{ minutes }} 分钟</span>
+            </div>
+            <section v-for="(stage, index) in project.stages" :key="stage.id" class="stage">
+              <button class="toggle" :aria-expanded="open.has(String(stage.id))" @click="toggleStage(stage.id)">
+                <span class="number">{{ String(index + 1).padStart(2, '0') }}</span>
+                <span><strong>{{ stage.title }}</strong><small v-if="stage.description">{{ stage.description }}</small></span>
+                <small>{{ stage.articles.length }} 篇</small>
+                <BlogIcon name="chevron" :size="17" />
+              </button>
+              <div v-if="open.has(String(stage.id))" class="chapters">
+                <RouterLink v-for="article in stage.articles" :key="article.id" class="chapter"
+                  :class="{ current: route.query.article === String(article.id) }" :to="chapterTo(article)">
+                  <span>{{ article.title }} <small v-if="article.required" class="required">必读</small></span>
+                  <small v-if="read.has(String(article.id))" class="read">✓ 已读</small>
+                  <small v-else-if="article.readingTime">{{ article.readingTime }} 分钟</small>
+                  <BlogIcon name="chevron" :size="14" />
+                </RouterLink>
+                <p v-if="!stage.articles.length">本阶段暂未发布文章。</p>
               </div>
-            </div>
-            <button class='subscribe-button' type='button' :class='{ subscribed }' @click='toggleSubscription'>
-              <BlogIcon :name='subscribed ? bookmarkIcon : plusIcon' :size='16' />{{ subscribed ? '已订阅' : '订阅专栏' }}
-            </button>
-          </div>
-          <div class='project-stats'>
-            <span>{{ project.author?.name || '云间小记' }}</span>
-            <span>{{ project.articleCount }} 篇文章</span>
-            <span>{{ project.stages.length }} 个阶段</span>
-            <span>更新于 {{ displayDate(project.updatedAt) }}</span>
-          </div>
-        </div>
-      </section>
-
-      <section class='project-layout'>
-        <div class='project-main'>
-          <div class='project-reading-progress'>
-            <div>
-              <strong>阅读进度</strong>
-              <span>{{ readCount }} / {{ allArticles.length }} 篇</span>
-            </div>
-            <div class='progress-track'><span :style='{ width: `${readProgress}%` }' /></div>
-            <span class='progress-percent'>{{ readProgress }}%</span>
+            </section>
+            <ContentState v-if="!project.stages.length" title="目录筹备中" description="文章发布后可在这里按阶段阅读。" />
           </div>
 
-          <section class='outline-panel' aria-labelledby='outline-title'>
-            <div class='outline-heading'>
-              <div>
-                <p class='panel-kicker'>READING ROUTE</p>
-                <h2 id='outline-title'>专栏目录</h2>
+          <aside>
+            <section class="overview">
+              <h2>项目概况</h2>
+              <div class="status"><span>{{ project.status }}</span>项目进度 {{ project.progress }}%</div>
+              <progress :value="project.progress" max="100" aria-label="项目进度" />
+              <p v-if="project.description">{{ project.description }}</p>
+              <div v-if="project.tags.length" class="tags">
+                <RouterLink v-for="tag in project.tags" :key="tag" :to="{ name: 'projects', query: { tag } }">#{{ tag }}</RouterLink>
               </div>
-              <span>{{ project.stages.length }} 个阶段</span>
-            </div>
-            <div class='stages'>
-              <section v-for='(stage, index) in project.stages' :key='stage.id' class='stage' :class='{ open: stageOpen(stage), current: currentStage?.id === stage.id }'>
-                <button class='stage-toggle' type='button' :aria-expanded='stageOpen(stage)' @click='toggleStage(stage.id)'>
-                  <span class='stage-index'>{{ String(index + 1).padStart(2, '0') }}</span>
-                  <span class='stage-title'>
-                    <strong>{{ stage.title }}</strong>
-                    <small v-if='stage.description'>{{ stage.description }}</small>
-                  </span>
-                  <span class='stage-count'>{{ stage.articles?.length || 0 }} 篇</span>
-                  <BlogIcon name='chevron' :size='17' />
-                </button>
-                <Transition name='stage-expand'>
-                  <div v-if='stageOpen(stage)' class='chapter-list'>
-                    <RouterLink v-for='(article, articleIndex) in stage.articles' :key='article.id' class='chapter' :class='{ read: readArticles.has(String(article.id)), selected: String(route.query.article) === String(article.id) }' :to='chapterLocation(article)' @click='markRead(article)'>
-                      <span class='chapter-number'>{{ String(articleIndex + 1).padStart(2, '0') }}</span>
-                      <span class='chapter-title'>{{ article.title }}</span>
-                      <span class='chapter-meta'>{{ article.readingTime }} 分钟</span>
-                      <span class='chapter-check' aria-hidden='true'>{{ readArticles.has(String(article.id)) ? '✓' : '' }}</span>
-                    </RouterLink>
-                    <p v-if='!stage.articles?.length' class='stage-empty'>这一阶段还在准备中。</p>
-                  </div>
-                </Transition>
-              </section>
-            </div>
-          </section>
+              <div v-if="project.demoUrl || project.repoUrl" class="resources">
+                <a v-if="project.demoUrl" :href="project.demoUrl" target="_blank" rel="noopener noreferrer">在线演示 ↗</a>
+                <a v-if="project.repoUrl" :href="project.repoUrl" target="_blank" rel="noopener noreferrer">代码仓库 ↗</a>
+              </div>
+            </section>
+            <section v-if="recent.length">
+              <h2>最近更新</h2>
+              <RouterLink v-for="article in recent" :key="article.id" :to="chapterTo(article)">
+                <time :datetime="article.publishedAt">{{ displayDate(article.publishedAt) }}</time>
+                {{ article.title }}
+              </RouterLink>
+            </section>
+            <section v-if="related.length">
+              <h2>同类专栏</h2>
+              <RouterLink v-for="item in related" :key="item.slug" :to="{ name: 'project', params: { slug: item.slug } }">
+                {{ item.title }}
+              </RouterLink>
+            </section>
+          </aside>
         </div>
-
-        <aside class='project-aside'>
-          <section class='aside-card author-card'>
-            <div class='author-avatar'>{{ (project.author?.name || '云').slice(0, 1) }}</div>
-            <div><strong>{{ project.author?.name || '云间小记' }}</strong><span>专栏作者</span></div>
-            <p>把一个项目拆开来做，也把过程慢慢写下来。</p>
-          </section>
-          <section class='aside-card about-card'>
-            <h2>关于这个专栏</h2>
-            <p>{{ project.summary }}</p>
-            <div class='progress-summary'><span>项目进度</span><strong>{{ project.progress }}%</strong></div>
-            <div class='progress-track'><span :style='{ width: `${project.progress}%` }' /></div>
-          </section>
-          <RouterLink class='back-projects' :to='{ name: projectsRouteName }'><span>←</span> 返回专栏广场</RouterLink>
-        </aside>
-      </section>
-    </template>
-  </main>
+      </template>
+    </div>
+  </section>
 </template>
 
-<style scoped lang='scss'>
-.project-page { --journal-accent: #3975ae; --journal-wash: #edf6ff; --journal-rule: #e2e9f0; --journal-paper: #fff; min-height: 100vh; background: var(--journal-paper); color: var(--journal-ink); padding-bottom: 80px; }
-.project-head { border-bottom: 1px solid var(--journal-rule); background: #fffefa; padding: clamp(92px, 10vw, 132px) 24px 30px; }
-.project-head-shell { width: min(100%, 1120px); margin: auto; }
-.project-crumb { display: flex; gap: 10px; align-items: center; margin-bottom: 34px; color: var(--journal-muted); font-size: 13px; a:hover { color: var(--journal-accent); } span { color: #aaa2a1; } strong { color: var(--journal-ink); font-weight: 500; } }
-.project-head-main { display: grid; grid-template-columns: 156px minmax(0, 1fr) auto; align-items: start; gap: 24px; }
-.project-head-cover { width: 156px; height: 104px; border-radius: 10px; background: linear-gradient(135deg, #d8eafd, #f2f8ff 50%, #c9e1f7); background-position: center; background-size: cover; box-shadow: 0 8px 22px rgb(40 91 139 / 12%); }
-.project-overline { display: flex; align-items: center; gap: 9px; color: var(--journal-accent); font-size: 12px; i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; } }
-h1 { margin: 16px 0 12px; font: 650 clamp(32px, 4vw, 50px)/1.18 var(--journal-serif); letter-spacing: -.04em; }
-.project-head-main p { max-width: 650px; margin: 0; color: var(--journal-muted); font-size: 16px; }
-.project-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; span { border-bottom: 1px solid var(--journal-rule); padding: 3px 0; color: var(--journal-muted); font-size: 12px; &:not(:last-child)::after { content: ' · '; margin-left: 8px; color: #b0a5a1; } } }
-.subscribe-button { align-self: start; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--journal-accent); background: var(--journal-accent); color: #fff; padding: 10px 16px; font-size: 13px; transition: background .2s, color .2s; &:hover { background: transparent; color: var(--journal-accent); } &.subscribed { background: transparent; color: var(--journal-accent); } }
-.project-stats { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 34px; color: var(--journal-muted); font-size: 12px; span + span::before { content: '·'; margin-right: 18px; color: #b0a5a1; } }
-.project-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: clamp(28px, 5vw, 70px); width: min(100% - 48px, 1120px); margin: 36px auto 0; }
-.project-reading-progress { display: grid; grid-template-columns: auto minmax(150px, 1fr) auto; gap: 15px; align-items: center; margin-bottom: 18px; color: var(--journal-muted); font-size: 12px; strong { color: var(--journal-ink); font-weight: 500; } }
-.progress-track { height: 4px; background: #e7e2dc; span { display: block; height: 100%; background: var(--journal-accent); transition: width .5s cubic-bezier(.2,.7,.2,1); } }
-.progress-percent { font-variant-numeric: tabular-nums; }
-.outline-panel { border: 1px solid var(--journal-rule); background: #fffefa; }
-.outline-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--journal-rule); padding: 25px 28px 21px; h2 { margin: 4px 0 0; font: 600 26px/1.2 var(--journal-serif); } > span { color: var(--journal-muted); font-size: 12px; } }
-.panel-kicker { margin: 0; color: var(--journal-accent); font-size: 10px; letter-spacing: .12em; }
-.stage { border-bottom: 1px solid var(--journal-rule); &:last-child { border-bottom: 0; } &.current .stage-index { color: var(--journal-accent); } }
-.stage-toggle { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 20px; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; padding: 19px 28px; text-align: left; color: var(--journal-ink); &:hover { background: var(--journal-wash); } }
-.stage-index { color: #aaa1a0; font: 18px Georgia, serif; }
-.stage-title { display: grid; gap: 3px; strong { font-size: 15px; font-weight: 600; } small { color: var(--journal-muted); font-size: 12px; } }
-.stage-count { color: var(--journal-muted); font-size: 12px; }
-.stage-toggle :deep(svg) { transition: transform .25s; }
-.stage.open .stage-toggle :deep(svg) { transform: rotate(90deg); }
-.chapter-list { padding: 0 28px 13px 82px; }
-.chapter { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 20px; align-items: center; gap: 8px; border-top: 1px solid #eeeae5; padding: 13px 0; color: var(--journal-ink); font-size: 13px; &:hover, &.selected { color: var(--journal-accent); } &.selected { padding-left: 10px; border-left: 2px solid var(--journal-accent); } &.read .chapter-title { color: var(--journal-muted); } }
-.chapter-number { color: #a39b98; font-variant-numeric: tabular-nums; }
-.chapter-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chapter-meta { color: var(--journal-muted); font-size: 11px; white-space: nowrap; }
-.chapter-check { color: var(--journal-accent); font-size: 15px; }
-.stage-empty { margin: 0; border-top: 1px solid #eeeae5; padding: 13px 0; color: var(--journal-muted); font-size: 12px; }
-.stage-expand-enter-active, .stage-expand-leave-active { overflow: hidden; transition: max-height .28s ease, opacity .2s; } .stage-expand-enter-from, .stage-expand-leave-to { max-height: 0; opacity: 0; } .stage-expand-enter-to, .stage-expand-leave-from { max-height: 500px; opacity: 1; }
-.project-aside { display: grid; align-content: start; gap: 14px; }
-.aside-card { border: 1px solid var(--journal-rule); background: #fffefa; padding: 22px; }
-.author-card { display: grid; grid-template-columns: 44px 1fr; gap: 4px 12px; align-items: center; .author-avatar { display: grid; grid-row: span 2; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--journal-wash); color: var(--journal-accent); font: 20px var(--journal-serif); } strong { font-size: 15px; font-weight: 600; } span { color: var(--journal-muted); font-size: 11px; } p { grid-column: 1 / -1; margin: 14px 0 0; color: var(--journal-muted); font-size: 13px; } }
-.about-card { h2 { margin: 0 0 13px; font: 600 20px var(--journal-serif); } p { margin: 0 0 22px; color: var(--journal-muted); font-size: 13px; line-height: 1.9; } }
-.progress-summary { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--journal-muted); font-size: 12px; strong { color: var(--journal-ink); font-weight: 500; } }
-.back-projects { display: inline-flex; gap: 8px; align-items: center; padding: 10px 0; color: var(--journal-accent); font-size: 13px; &:hover span { transform: translateX(-3px); } span { transition: transform .2s; } }
-@media (max-width: 800px) { .project-head-main { grid-template-columns: 1fr auto; } .project-head-cover { grid-row: span 2; } .subscribe-button { align-self: start; } .project-layout { grid-template-columns: 1fr; } .project-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } .back-projects { grid-column: 1 / -1; } }
-@media (max-width: 560px) { .project-head { padding-inline: 16px; } .project-head-shell, .project-layout { width: calc(100% - 32px); } .project-crumb { margin-bottom: 25px; } .project-head-main p { font-size: 14px; } .project-stats { margin-top: 25px; gap: 5px 12px; } .project-stats span + span::before { margin-right: 12px; } .project-layout { margin-top: 23px; } .project-reading-progress { grid-template-columns: auto auto; .progress-track { grid-column: 1 / -1; grid-row: 2; } .progress-percent { justify-self: end; } } .outline-heading { padding-inline: 18px; } .stage-toggle { grid-template-columns: 30px minmax(0, 1fr) 20px; padding-inline: 18px; .stage-count { display: none; } } .chapter-list { padding-inline: 48px 18px; } .chapter { grid-template-columns: 25px minmax(0, 1fr) 18px; .chapter-meta { display: none; } } .project-aside { grid-template-columns: 1fr; } .back-projects { grid-column: auto; } }
+<style scoped lang="scss">
+.project {
+  min-height: 85vh;
+  padding: clamp(82px, 7.5vw, 108px) 0 80px;
+  color: var(--journal-ink);
+  background: var(--journal-paper);
+  overflow-wrap: anywhere;
+}
+.shell { width: min(1110px, 100% - clamp(36px, 10vw, 100px)); margin: auto; }
+.crumb, .byline, .actions, .actions > *, .heading, .reading, .status, .tags, .resources {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--journal-muted);
+}
+a:hover, button:hover, .actions button[aria-pressed=true] { color: var(--journal-accent); }
+button { border: none; background: none; color: inherit; padding: 0; }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+  padding: 28px 0 46px;
+  img { width: 32%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; }
+  p { max-width: 720px; margin: 12px 0 18px; font-size: 16px; line-height: 1.8; color: var(--journal-muted); }
+}
+h1, h2 { font: 650 clamp(28px, 3.6vw, 43px)/1.32 var(--journal-serif); margin: 0; text-wrap: balance; }
+h2 { font-size: 25px; color: var(--journal-ink); }
+.byline {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 18px;
+  font-size: 13px;
+  span + span::before { content: "·"; margin-right: 12px; }
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 26px;
+  gap: 16px;
+  a, button { gap: 8px; padding: 0 16px; min-height: 43px; border-radius: 5px; border: 1px solid var(--journal-rule); }
+  .primary {
+    color: #fff;
+    background: var(--journal-accent);
+    border-color: transparent;
+    svg { transform: rotate(-90deg); }
+    &:hover { background: #6f3625; }
+  }
+  button[aria-pressed=true] svg { fill: currentColor; }
+}
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 30%); gap: clamp(32px, 6vw, 78px); }
+.heading { justify-content: space-between; border-bottom: 2px solid var(--journal-ink); padding-bottom: 14px; }
+.heading button { min-height: 34px; }
+.reading { gap: 16px; padding: 16px 0; font-size: 13px; border-bottom: 1px solid var(--journal-rule); }
+progress {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 4px;
+  flex: 1;
+  appearance: none;
+  border: 0;
+  background: #eae4db;
+  &::-webkit-progress-bar { background: #eae4db; }
+  &::-webkit-progress-value { background: #ae573a; }
+  &::-moz-progress-bar { background: #ae573a; }
+}
+.stage { border-bottom: 1px solid var(--journal-rule); }
+.toggle, .chapter {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto 18px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 23px 0;
+  small { font-size: 13px; color: var(--journal-muted); }
+  strong { font-size: 18px; font-weight: 600; }
+  strong + small { display: block; margin-top: 4px; }
+  svg { transition: transform .2s; color: var(--journal-muted); }
+  &[aria-expanded=true] svg { transform: rotate(90deg); }
+}
+.number { font: italic 24px/1.2 Georgia, serif; color: var(--journal-accent); }
+.chapters { margin: -4px 0 16px 54px; }
+.chapters p { font-size: 14px; color: var(--journal-muted); }
+.chapter {
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  padding: 13px 0;
+  border-top: 1px solid #eae5de;
+  font-size: 15px;
+  &.current { color: var(--journal-accent); }
+  .required { font-size: 12px; padding: 2px 5px; background: var(--journal-wash); color: var(--journal-accent); white-space: nowrap; }
+  .read { color: #396c54; }
+  svg { grid-column: 3; }
+}
+aside {
+  font-size: 14px;
+  h2 { font-size: 20px; margin-bottom: 14px; }
+  section + section { margin-top: 32px; }
+  section > a { display: block; padding: 11px 0; border-top: 1px solid var(--journal-rule); }
+  time { display: block; font-size: 12px; color: var(--journal-muted); }
+}
+.overview {
+  border: 1px solid var(--journal-rule);
+  background: #fffdf8;
+  border-radius: 6px;
+  padding: 24px;
+  p { margin: 18px 0 0; line-height: 1.85; color: var(--journal-muted); white-space: pre-line; }
+}
+.status {
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 8px;
+  span { color: var(--journal-accent); }
+}
+.tags, .resources { flex-wrap: wrap; margin-top: 16px; gap: 8px 14px; color: var(--journal-accent); }
+.resources { border-top: 1px solid var(--journal-rule); padding-top: 14px; }
+.tags a:hover, .resources a:hover { text-decoration: underline; }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  header { flex-direction: column; align-items: start; padding-bottom: 32px; }
+  header img { width: 100%; max-height: 230px; }
+}
+@media (max-width: 520px) {
+  .toggle { grid-template-columns: 24px minmax(0, 1fr) auto 16px; gap: 8px; padding: 18px 0; }
+  .number { font-size: 19px; }
+  .toggle strong { font-size: 16px; }
+  .chapters { margin-left: 0; }
+  .chapter { gap: 8px; font-size: 14px; }
+  .actions { gap: 8px; }
+  .actions a, .actions button { padding-inline: 10px; }
+  .reading { gap: 10px; }
+}
 </style>

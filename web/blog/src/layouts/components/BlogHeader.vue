@@ -20,7 +20,7 @@ function dismissMenu() {
 }
 const { restore } = useMember();
 const overContent = ref(false);
-const solid = computed(() => ['article','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
+const solid = computed(() => ['article','projects','project','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
 let anchor = 0,
   previousPosition = 0,
   idleTimer,
@@ -89,7 +89,7 @@ watch(
   { flush: "post" },
 );
 onMounted(() => {
-  compactLayout = matchMedia("(max-width: 730px)");
+  compactLayout = matchMedia("(max-width: 820px)");
   compactLayout.addEventListener("change", resetNavigation);
   document.addEventListener("pointerdown", dismissOutside);
   document.addEventListener("focusin", dismissOutside);

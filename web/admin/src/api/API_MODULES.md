@@ -9,6 +9,7 @@
 | icons | `/rbac/system/icons` |
 | community | `/blog/admin/community` |
 | article | `/blog/admin/articles`、`/blog/assets/upload` |
+| project | `/blog/admin/projects`、`/blog/admin/projects/detail`、`/blog/admin/projects/save`、`/blog/admin/projects/delete` |
 | category、tag、statistics | `/blog/categories`、`/blog/tags`、`/blog/statistics` |
 | documents | `/product/admin/manuals` |
 | downloads | `/product/admin/releases`、`/file/upload` |

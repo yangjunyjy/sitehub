@@ -83,6 +83,13 @@ go run ./tools/bootstrap -service product
 
 bootstrap 校验数据库归属，拒绝已有未知业务表的数据库；不会修改既有管理员凭据。业务服务启动会检查本域 schema 标记。之后重复检查 schema 时去掉 `-admin`。新增 schema 版本需要显式编写本域迁移；运行中不会自动修改表结构。
 
+升级[项目专栏](docs/blog-service-design.md)时，先备份数据库，确认 `BLOG_DB_DSN` 和 `RBAC_DB_DSN` 指向目标环境，再从新版源码依次运行以下命令。第一条将博客库升级到版本 9，第二条同步专栏新建、编辑页的隐藏菜单。后台和博客 API 需一起更新，旧后台提交的修改与删除请求缺少版本号。
+
+```powershell
+go run ./tools/bootstrap -service blog
+go run ./tools/bootstrap -service rbac
+```
+
 升级已有部署前，保留原数据库凭据、存储密钥和文件卷，把原 RPC 配置迁入各自的 API 配置。核对后执行 `bash init.sh config --overwrite` 发布合并后的配置；停止旧 blog-rpc、product-rpc 容器再启动新版本，防止重复运行调度。
 
 本地私有文章资源存放在存储目录加 `-private` 的同级目录中。默认分别为 `/data/files` 与 `/data/files-private`，新部署已分别挂载 `files`、`private-files` 两个持久卷。旧部署可能只有前一个目录挂卷：删除旧文件容器之前，必须检查并导出其 `/data/files-private`，将原文件复制到新私有卷中，在新容器内保持原绝对路径和 `STORAGE_SECRET`，再验证历史附件可以读取。后台若配置过其他本地存储路径，其普通文件目录和对应的 `-private` 目录也需要分别持久化；仅保留数据库和公开文件卷不能完整迁移私有附件。

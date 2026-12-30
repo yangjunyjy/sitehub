@@ -34,6 +34,6 @@ func (l *SaveProjectLogic) SaveProject(req *types.SaveProjectRequest) (*types.Re
 	if err := logicshared.DecodeRequest(req, &input); err != nil {
 		return nil, err
 	}
-	value, err := l.svcCtx.Core.Projects.Save(actor.GetId(), input)
+	value, err := l.svcCtx.Core.Projects.Save(l.ctx, logicshared.ProjectActor(actor), input)
 	return logicshared.ReplyAs[payload.ProjectView](value, err)
 }

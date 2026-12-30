@@ -13,7 +13,7 @@ import (
 
 func Classify(err error) error {
 	switch {
-	case errors.Is(err, domain.ErrArticleForbidden):
+	case errors.Is(err, domain.ErrArticleForbidden), errors.Is(err, domain.ErrProjectForbidden):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, domain.ErrArticleNotFound):
 		return status.Error(codes.NotFound, err.Error())
@@ -23,6 +23,16 @@ func Classify(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	return rpcx.Error(err)
+}
+func ProjectActor(p *rbacpb.Principal) domain.ProjectActor {
+	if p == nil || p.Member {
+		return domain.ProjectActor{}
+	}
+	has := func(permission string) bool { return p.SuperAdmin || slices.Contains(p.Permissions, permission) }
+	return domain.ProjectActor{
+		ID: p.Id, CanRead: has("blog:project:list"), CanCreate: has("blog:project:create"),
+		CanUpdate: has("blog:project:update"), CanDelete: has("blog:project:delete"), CanReadArticles: has("blog:article:list"),
+	}
 }
 func ArticleActor(p *rbacpb.Principal) domain.ArticleActor {
 	has := func(permission string) bool { return p.SuperAdmin || slices.Contains(p.Permissions, permission) }

@@ -59,44 +59,8 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/articles/view",
 				Handler: articles.RecordViewHandler(serverCtx),
 			},
-			{
-				Method:  http.MethodGet,
-				Path:    "/projects",
-				Handler: projects.PublicProjectsHandler(serverCtx),
-			},
-			{
-				Method:  http.MethodGet,
-				Path:    "/projects/detail",
-				Handler: projects.PublicProjectHandler(serverCtx),
-			},
 		},
 		rest.WithPrefix("/v1/blog"),
-	)
-
-	server.AddRoutes(
-		[]rest.Route{
-			{
-				Method:  http.MethodGet,
-				Path:    "/projects",
-				Handler: projects.AdminProjectsHandler(serverCtx),
-			},
-			{
-				Method:  http.MethodGet,
-				Path:    "/projects/detail",
-				Handler: projects.AdminProjectHandler(serverCtx),
-			},
-			{
-				Method:  http.MethodPost,
-				Path:    "/projects/save",
-				Handler: projects.SaveProjectHandler(serverCtx),
-			},
-			{
-				Method:  http.MethodPost,
-				Path:    "/projects/delete",
-				Handler: projects.DeleteProjectHandler(serverCtx),
-			},
-		},
-		rest.WithPrefix("/v1/blog/admin"),
 	)
 
 	server.AddRoutes(
@@ -266,6 +230,48 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: health.HealthHandler(serverCtx),
 			},
 		},
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects",
+				Handler: projects.AdminProjectsHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/projects/delete",
+				Handler: projects.DeleteProjectHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects/detail",
+				Handler: projects.AdminProjectHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/projects/save",
+				Handler: projects.SaveProjectHandler(serverCtx),
+			},
+		},
+		rest.WithPrefix("/v1/blog/admin"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects",
+				Handler: projects.PublicProjectsHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects/detail",
+				Handler: projects.PublicProjectHandler(serverCtx),
+			},
+		},
+		rest.WithPrefix("/v1/blog"),
 	)
 
 	server.AddRoutes(

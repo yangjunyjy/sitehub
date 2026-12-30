@@ -8,7 +8,8 @@ import ArticleBody from "./components/ArticleBody.vue";
 import DiscussionFeed from "@/components/DiscussionFeed.vue";
 import { articleDetail, recordView } from "@/api";
 import { useMember } from "@/composables/useMember";
-import { articleDate } from "@/utils/format";
+import { articleDate, safeURL } from "@/utils/format";
+import { usePageMeta } from "@/composables/usePageMeta";
 const { member } = useMember();
 const route = useRoute(),
   article = ref(null),
@@ -18,6 +19,12 @@ const route = useRoute(),
   copyNotice = ref("");
 let generation = 0,
   controller;
+usePageMeta(() => article.value && {
+  title: article.value.title,
+  summary: article.value.summary,
+  image: safeURL(article.value.cover),
+  type: "article",
+});
 async function load() {
   const id = ++generation;
   controller?.abort();
@@ -45,7 +52,6 @@ async function load() {
     )
       throw new Error("这篇文章的格式暂不支持阅读，请联系博主");
     article.value = result.data;
-    document.title = article.value.title + " · 云间小记";
     recordView(route.params.id).catch(() => {});
   } catch (failure) {
     if (id === generation) {
@@ -98,11 +104,6 @@ onBeforeUnmount(() => {
           >
         </div>
       </header>
-      <ProjectArticleContext
-        v-if='article && route.query.project'
-        :slug='String(route.query.project)'
-        :article-id='String(route.params.id)'
-      />
       <ContentState v-if="loading" loading /><ContentState
         v-else-if="notFound"
         title="找不到这篇文章"
@@ -111,7 +112,14 @@ onBeforeUnmount(() => {
         v-else-if="error"
         :error="error"
         @retry="load"
-      /><ArticleBody v-else-if="article" :article="article" />
+      />
+      <ProjectArticleContext
+        v-else-if="article"
+        :slug="String(route.query.project || '')"
+        :article-id="String(route.params.id)"
+      >
+        <ArticleBody :article="article" />
+      </ProjectArticleContext>
       <div v-if="article" class="article-bottom">
         <div v-if="article.tags?.length">
           <router-link

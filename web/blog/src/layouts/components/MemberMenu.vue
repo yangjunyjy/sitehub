@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import MemberAvatar from "@/components/member/MemberAvatar.vue";
 import BlogIcon from "@/components/BlogIcon.vue";
@@ -9,6 +9,10 @@ const props = defineProps({ mobileNavOpen: Boolean });
 const emit = defineEmits(["open"]);
 const route = useRoute();
 const { member, logout, expired } = useMember();
+const displayName = computed(() =>
+  member.user?.nickname || member.user?.username ||
+  member.user?.email?.split("@")[0] || "读者",
+);
 const open = ref(false),
   busy = ref(false),
   error = ref("");
@@ -128,15 +132,11 @@ onBeforeUnmount(() => {
         @keydown.down.prevent="enter"
       >
         <MemberAvatar :user="member.user" />
-        <span class="member-name">{{
-          member.user.nickname ||
-          member.user.username ||
-          member.user.email?.split("@")[0] ||
-          "读者"
-        }}</span>
+        <span class="member-name">{{ displayName }}</span>
         <BlogIcon class="caret" name="chevron" :size="12" />
       </button>
       <div v-show="open" id="member-options" class="member-options">
+        <div class="menu-name">{{ displayName }}</div>
         <RouterLink ref="first" :to="{ name: 'account' }" @click="close"
           ><BlogIcon name="user" :size="15" />个人中心</RouterLink
         >
@@ -215,12 +215,23 @@ onBeforeUnmount(() => {
   color: #963623;
   margin: 4px;
 }
-@media (max-width: 730px) {
-  .trigger-label {
+.menu-name {
+  display: none;
+  border-bottom: 1px solid var(--menu-edge);
+  padding: 6px 10px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1024px) {
+  .trigger-label, .member-name {
     display: none;
   }
+  .menu-name {
+    display: block;
+  }
   .member-trigger {
-    min-width: 40px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 </style>

@@ -1,207 +1,111 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { projectDetail } from '@/api/projects';
+import { computed, ref, watch } from "vue";
+import { projectDetail } from "@/api/projects";
+import { chapterLocation, projectChapters, projectState, saveProjectState } from "@/utils/project";
 
-const projectRouteName = 'project';
 const props = defineProps({
-  slug: { type: String, required: true },
+  slug: { type: String, default: "" },
   articleId: { type: String, required: true },
 });
-
 const project = ref(null);
-let generation = 0;
-let controller;
+const footer = ref(null);
+const chapters = computed(() => projectChapters(project.value));
+const index = computed(() => chapters.value.findIndex(article => String(article.id) === props.articleId));
+const current = computed(() => chapters.value[index.value]);
+const previous = computed(() => chapters.value[index.value - 1]);
+const next = computed(() => chapters.value[index.value + 1]);
+const directory = computed(() => ({
+  name: "project",
+  params: { slug: project.value.slug },
+  query: { article: props.articleId },
+}));
 
-const chapters = computed(() =>
-  (project.value?.stages || []).flatMap((stage) =>
-    (stage.articles || []).map((article) => ({ ...article, stageTitle: stage.title })),
-  ),
-);
-const currentIndex = computed(() =>
-  chapters.value.findIndex((article) => String(article.id) === String(props.articleId)),
-);
-const current = computed(() => chapters.value[currentIndex.value] || null);
-const previous = computed(() => (currentIndex.value > 0 ? chapters.value[currentIndex.value - 1] : null));
-const next = computed(() =>
-  currentIndex.value >= 0 && currentIndex.value < chapters.value.length - 1
-    ? chapters.value[currentIndex.value + 1]
-    : null,
-);
-const progress = computed(() => {
-  if (!chapters.value.length || currentIndex.value < 0) return 0;
-  return Math.round(((currentIndex.value + 1) / chapters.value.length) * 100);
-});
-
-function chapterLocation(article) {
-  return {
-    name: 'article',
-    params: { id: String(article.id) },
-    query: { project: props.slug, article: String(article.id) },
-  };
-}
-
-async function load() {
-  const id = ++generation;
-  controller?.abort();
-  controller = new AbortController();
+watch(() => props.slug, async (slug, _, onCleanup) => {
+  project.value = null;
+  if (!slug) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
   try {
-    const result = await projectDetail(props.slug, { signal: controller.signal });
-    if (id === generation) project.value = result.data;
+    const { data } = await projectDetail(slug, { signal: controller.signal });
+    if (!controller.signal.aborted) project.value = data;
   } catch {
-    if (id === generation) project.value = null;
+    // A withdrawn or unavailable project must not block a published article.
   }
-}
+}, { immediate: true });
 
-function markRead() {
-  try {
-    const key = `sitehub:project:${props.slug}:read`;
-    const saved = JSON.parse(localStorage.getItem(key) || '[]');
-    const ids = Array.isArray(saved) ? saved.map(String) : [];
-    if (!ids.includes(String(props.articleId))) {
-      localStorage.setItem(key, JSON.stringify([...ids, String(props.articleId)]));
-    }
-  } catch {}
-}
-
-watch(
-  () => [props.slug, props.articleId],
-  () => {
-    markRead();
-    load();
-  },
-  { immediate: true },
-);
-onBeforeUnmount(() => {
-  generation++;
-  controller?.abort();
+// The footer exists only after the article is confirmed to belong to this
+// public directory. Following a link alone should not mark a chapter read.
+watch(footer, (element, _, onCleanup) => {
+  if (!element) return;
+  const slug = project.value.slug;
+  const id = props.articleId;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting || footer.value !== element) return;
+    const ids = projectState(slug, "read", []);
+    if (!ids.includes(id)) saveProjectState(slug, "read", [...ids, id]);
+    observer.disconnect();
+  });
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
 });
 </script>
 
 <template>
-  <section v-if='project && current' class='project-article-context' aria-label='项目专栏阅读导航'>
-    <div class='project-context-main'>
-      <router-link class='project-context-back' :to='{ name: projectRouteName, params: { slug: props.slug } }'>
-        <span aria-hidden='true'>←</span>
-        {{ project.title }}
-      </router-link>
-      <span class='project-context-stage'>{{ current.stageTitle }}</span>
-      <span class='project-context-position'>{{ currentIndex + 1 }} / {{ chapters.length }}</span>
+  <nav v-if="current" class="context" aria-label="专栏阅读位置">
+    <RouterLink :to="directory">← {{ project.title }}</RouterLink>
+    <span>{{ current.stageTitle }}</span>
+    <span>第 {{ index + 1 }} / {{ chapters.length }} 篇</span>
+    <div>
+      <RouterLink v-if="previous" :to="chapterLocation(project.slug, previous)">上一篇</RouterLink>
+      <RouterLink v-if="next" :to="chapterLocation(project.slug, next)">下一篇</RouterLink>
     </div>
-    <div class='project-context-progress' aria-hidden='true'>
-      <span :style='{ width: `${progress}%` }'></span>
-    </div>
-    <nav class='project-context-pager' aria-label='专栏文章切换'>
-      <router-link v-if='previous' :to='chapterLocation(previous)' class='project-context-link is-previous'>
-        <small>上一篇</small>
-        <strong>{{ previous.title }}</strong>
-      </router-link>
-      <span v-else class='project-context-link is-disabled'>
-        <small>已经是第一篇</small>
-        <strong>从项目开始阅读</strong>
-      </span>
-      <router-link v-if='next' :to='chapterLocation(next)' class='project-context-link is-next'>
-        <small>下一篇</small>
-        <strong>{{ next.title }}</strong>
-      </router-link>
-      <span v-else class='project-context-link is-disabled'>
-        <small>已经读到最后</small>
-        <strong>回到项目目录</strong>
-      </span>
-    </nav>
-  </section>
+  </nav>
+  <slot />
+  <nav v-if="current" ref="footer" class="pager" aria-label="专栏文章切换">
+    <RouterLink :to="previous ? chapterLocation(project.slug, previous) : directory">
+      <small>← {{ previous ? '上一篇' : '专栏目录' }}</small>
+      {{ previous ? previous.title : project.title }}
+    </RouterLink>
+    <RouterLink :to="next ? chapterLocation(project.slug, next) : directory">
+      <small>{{ next ? '下一篇' : '返回目录' }} →</small>
+      {{ next ? next.title : project.title }}
+    </RouterLink>
+  </nav>
 </template>
 
-<style scoped lang='scss'>
-.project-article-context {
-  width: min(100%, 710px);
-  margin: 0 auto 28px;
-  border-block: 1px solid var(--journal-rule);
+<style scoped lang="scss">
+nav {
+  width: min(100%, var(--reader-measure));
+  margin: 0 auto;
   color: var(--journal-ink);
+  overflow-wrap: anywhere;
 }
-.project-context-main {
+.context {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  font-size: 13px;
-}
-.project-context-back {
-  color: var(--journal-accent);
-  font-weight: 650;
-}
-.project-context-back span {
-  margin-right: 5px;
-}
-.project-context-stage,
-.project-context-position {
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--journal-rule);
   color: var(--journal-muted);
+  font-size: 13px;
+  a { color: var(--journal-accent); }
+  a:hover { text-decoration: underline; }
+  div { margin-left: auto; display: flex; gap: 14px; }
 }
-.project-context-stage::before,
-.project-context-position::before {
-  content: '·';
-  margin-right: 12px;
-  color: var(--journal-rule);
-}
-.project-context-progress {
-  height: 2px;
-  background: var(--journal-wash);
-}
-.project-context-progress span {
-  display: block;
-  height: 100%;
-  background: var(--journal-accent);
-  transition: width 260ms ease;
-}
-.project-context-pager {
+.pager {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px 0 18px;
+  gap: 24px;
+  border-top: 1px solid var(--journal-rule);
+  padding: 18px 0;
+  font-size: 15px;
+  a:last-child { text-align: right; }
+  a:hover { color: var(--journal-accent); }
+  small { display: block; margin-bottom: 5px; color: var(--journal-muted); font-size: 13px; }
 }
-.project-context-link {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--journal-ink);
-  transition: color 180ms ease, transform 180ms ease;
-}
-.project-context-link:hover {
-  color: var(--journal-accent);
-  transform: translateY(-1px);
-}
-.project-context-link.is-next {
-  align-items: flex-end;
-  text-align: right;
-}
-.project-context-link.is-disabled {
-  color: var(--journal-muted);
-}
-.project-context-link small {
-  font-size: 12px;
-  color: var(--journal-muted);
-}
-.project-context-link strong {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 640px) {
-  .project-article-context {
-    margin-bottom: 22px;
-  }
-  .project-context-main {
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    padding: 10px 0;
-  }
-  .project-context-pager {
-    gap: 10px;
-  }
-  .project-context-link strong {
-    font-size: 13px;
-  }
+@media (max-width: 540px) {
+  .context > a { width: 100%; }
+  .pager { gap: 12px; font-size: 14px; }
 }
 </style>

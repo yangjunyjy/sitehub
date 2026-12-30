@@ -21,6 +21,6 @@ func NewPublicProjectLogic(ctx context.Context, s *svc.ServiceContext) *PublicPr
 }
 
 func (l *PublicProjectLogic) PublicProject(req *types.PublicProjectRequest) (*types.Response, error) {
-	value, err := l.svcCtx.Core.Projects.PublicDetail(req.Slug)
+	value, err := l.svcCtx.Core.Projects.PublicDetail(l.ctx, req.Slug)
 	return logicshared.ReplyAs[payload.ProjectView](value, err)
 }

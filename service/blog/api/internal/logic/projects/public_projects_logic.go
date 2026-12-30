@@ -22,7 +22,8 @@ func NewPublicProjectsLogic(ctx context.Context, s *svc.ServiceContext) *PublicP
 }
 
 func (l *PublicProjectsLogic) PublicProjects(req *types.PublicProjectsRequest) (*types.Response, error) {
-	value, err := l.svcCtx.Core.Projects.BrowsePublic(domain.ProjectListQuery{
+	value, err := l.svcCtx.Core.Projects.BrowsePublic(l.ctx, domain.ProjectListQuery{
+		Tag:      req.Tag,
 		Page:     int(req.Page),
 		PageSize: int(req.PageSize),
 		Keyword:  req.Keyword,

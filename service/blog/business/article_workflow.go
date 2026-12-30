@@ -535,6 +535,8 @@ func editorView(repo blogrepository.ArticleRepository, row *blogentity.Article) 
 				return view, err
 			}
 			view.HasUnpublishedChanges = !reflect.DeepEqual(view.ArticleInput, published.ArticleInput)
+			// Directory editors preview the live title even when the draft has changed.
+			view.PublishedTitle = publication.Title
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return view, err
 		}
