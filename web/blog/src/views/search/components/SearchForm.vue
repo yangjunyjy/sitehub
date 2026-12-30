@@ -22,10 +22,12 @@ const submit = () =>
   <form class="search-form" role="search" @submit.prevent="submit">
     <BlogIcon name="search" :size="19" /><input
       v-model="keyword"
+      type="search"
+      enterkeyhint="search"
       maxlength="200"
       aria-label="搜索关键词"
-      placeholder="想找点什么？输入关键词…"
-    /><button type="submit">搜索 ↗</button>
+      placeholder="输入关键词"
+    /><button type="submit">搜索</button>
   </form>
 </template>
 <style lang="scss" scoped>
@@ -40,6 +42,10 @@ const submit = () =>
   background: #fffffff0;
   color: #9d91b0;
   box-shadow: 0 5px 35px #5a477513;
+  &:focus-within {
+    outline: 2px solid var(--journal-accent);
+    outline-offset: 2px;
+  }
   input {
     flex: 1;
     min-width: 0;
@@ -52,10 +58,10 @@ const submit = () =>
   }
   button {
     border: 0;
-    background: #ab99be;
+    background: var(--journal-ink);
     color: white;
     border-radius: 3px;
-    font-size: 11px;
+    font-size: 14px;
     padding: 11px 18px;
   }
 }

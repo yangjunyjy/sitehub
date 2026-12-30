@@ -12,7 +12,7 @@ func SchemaVersion(service string) int {
 		return 2
 	}
 	if service == "blog" {
-		return 6
+		return 8
 	}
 	if service == "rbac" {
 		return 5

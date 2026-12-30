@@ -135,6 +135,65 @@ type PublicArticleRequest {
 	ID uint64 `form:"id,optional"`
 }
 
+type PublicProjectsRequest {
+	Page     int64  `form:"page,optional"`
+	PageSize int64  `form:"pageSize,optional"`
+	Keyword  string `form:"keyword,optional"`
+	Category string `form:"category,optional"`
+	Status   string `form:"status,optional"`
+	Sort     string `form:"sort,optional"`
+}
+
+type PublicProjectRequest {
+	Slug string `form:"slug,optional"`
+}
+
+type AdminProjectsRequest {
+	Page     int64  `form:"page,optional"`
+	PageSize int64  `form:"pageSize,optional"`
+	Keyword  string `form:"keyword,optional"`
+	Status   string `form:"status,optional"`
+	Sort     string `form:"sort,optional"`
+}
+
+type AdminProjectRequest {
+	ID uint64 `form:"id,optional"`
+}
+
+type ProjectChapterInput {
+	ArticleID uint64 `json:"articleId"`
+	SortOrder int `json:"sortOrder,optional"`
+	Required bool `json:"required,optional"`
+}
+
+type ProjectStageInput {
+	Title string `json:"title"`
+	Description string `json:"description,optional"`
+	SortOrder int `json:"sortOrder,optional"`
+	Articles []ProjectChapterInput `json:"articles,optional"`
+}
+
+type SaveProjectRequest {
+	ID uint64 `json:"id,optional"`
+	Title string `json:"title"`
+	Slug string `json:"slug"`
+	Cover string `json:"cover,optional"`
+	Summary string `json:"summary,optional"`
+	Description string `json:"description,optional"`
+	Category string `json:"category,optional"`
+	Status string `json:"status,optional"`
+	Progress uint8 `json:"progress,optional"`
+	Tags []string `json:"tags,optional"`
+	Featured bool `json:"featured,optional"`
+	PublicationStatus string `json:"publicationStatus,optional"`
+	AuthorName string `json:"authorName,optional"`
+	Stages []ProjectStageInput `json:"stages,optional"`
+}
+
+type DeleteProjectRequest {
+	ID uint64 `json:"id"`
+}
+
 type AdminArticlesRequest {
 	Page       int64    `form:"page,optional"`
 	PageSize   int64    `form:"pageSize,optional"`
@@ -309,6 +368,24 @@ service blog-api {
 }
 
 @server (
+	group: projects-admin
+	prefix: /v1/blog/admin
+)
+service blog-api {
+	@handler AdminProjects
+	get /projects (AdminProjectsRequest) returns (Response)
+
+	@handler AdminProject
+	get /projects/detail (AdminProjectRequest) returns (Response)
+
+	@handler SaveProject
+	post /projects/save (SaveProjectRequest) returns (Response)
+
+	@handler DeleteProject
+	post /projects/delete (DeleteProjectRequest) returns (Response)
+}
+
+@server (
 	group:  review
 	prefix: /v1/blog/admin
 )
@@ -365,6 +442,12 @@ service blog-api {
 
 	@handler RecentArticles
 	get /articles/recent (RecentArticlesRequest) returns (Response)
+
+	@handler PublicProjects
+	get /projects (PublicProjectsRequest) returns (Response)
+
+	@handler PublicProject
+	get /projects/detail (PublicProjectRequest) returns (Response)
 }
 
 @server (

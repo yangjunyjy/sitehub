@@ -155,10 +155,18 @@ onMounted(() => {
     context.restore();
     context.globalAlpha = 1;
   }
+  function changeMotion() {
+    if (motion.matches) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      previous = 0;
+      recenter();
+    } else refresh();
+  }
   function refresh() {
     cancelAnimationFrame(frame);
     previous = 0;
-    if (motion.matches || document.hidden || !visible) {
+    if (document.hidden || !visible) {
       recenter();
       camera.horizontal = camera.vertical = 0;
     }
@@ -177,7 +185,7 @@ onMounted(() => {
   sky.addEventListener('pointermove', aim, { passive: true });
   sky.addEventListener('pointerleave', recenter);
   window.addEventListener('blur', recenter);
-  motion.addEventListener('change', refresh); document.addEventListener('visibilitychange', refresh);
+  motion.addEventListener('change', changeMotion); document.addEventListener('visibilitychange', refresh);
   dispose = () => {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
@@ -185,7 +193,7 @@ onMounted(() => {
     sky.removeEventListener('pointermove', aim);
     sky.removeEventListener('pointerleave', recenter);
     window.removeEventListener('blur', recenter);
-    motion.removeEventListener('change', refresh);
+    motion.removeEventListener('change', changeMotion);
     document.removeEventListener('visibilitychange', refresh);
   };
 });

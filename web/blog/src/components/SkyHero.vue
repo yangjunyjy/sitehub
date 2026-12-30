@@ -17,7 +17,6 @@ defineProps({
     <div class="sky-hero__image"></div>
     <div class="sky-hero__veil"></div>
     <Meteors v-if="scene === 'home'" v-show="homeMotion" :count="12" shower />
-    <Meteors v-else :count="full ? 10 : 5" />
     <div class="sky-hero__content">
       <span v-if="eyebrow" class="eyebrow">{{ eyebrow }}</span>
       <h1 v-if="title">{{ title }}</h1>

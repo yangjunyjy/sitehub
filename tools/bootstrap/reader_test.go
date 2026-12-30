@@ -110,4 +110,24 @@ func TestV5ReaderMigrationAndBookmarkOwnership(t *testing.T) {
 	if _, err := repo.SetLike(ctx, reader, article.ID, true); !errors.Is(err, domain.ErrArticleNotFound) {
 		t.Fatalf("withdrawn article like: %v", err)
 	}
+	if err := repo.DeleteFolder(ctx, other, folder.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("delete foreign folder: %v", err)
+	}
+	if err := repo.DeleteFolder(ctx, reader, 0); err == nil {
+		t.Fatal("deleted default folder")
+	}
+	if err := repo.DeleteFolder(ctx, reader, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&article).Update("status", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	state, err = repo.Interaction(ctx, reader, article.ID)
+	if err != nil || !state.Favorited || state.FolderID != 0 || state.Favorites != 3 {
+		t.Fatalf("rehome favorite: %+v %v", state, err)
+	}
+	folders, err = repo.Folders(ctx, reader)
+	if err != nil || len(folders) != 1 || folders[0].Count != 1 {
+		t.Fatalf("folders after deletion: %+v %v", folders, err)
+	}
 }

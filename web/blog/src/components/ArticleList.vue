@@ -4,6 +4,9 @@ import { articleDate, safeURL } from "@/utils/format";
 defineProps({ items: { type: Array, default: () => [] } });
 
 const brokenCovers = ref(new Set());
+function coverFor(article) {
+  return brokenCovers.value.has(article.cover) ? "" : safeURL(article.cover);
+}
 let observer;
 const vReveal = {
   mounted(row) {
@@ -45,6 +48,7 @@ onBeforeUnmount(() => observer?.disconnect());
     >
       <time
         v-if="articleDate(article) !== '日期待补充'"
+        class="date-stamp"
         :datetime="articleDate(article)"
       >
         <span>{{ articleDate(article).slice(5).replace("-", ".") }}</span>
@@ -77,18 +81,13 @@ onBeforeUnmount(() => observer?.disconnect());
         </div>
       </div>
       <RouterLink
-        v-if="safeURL(article.cover) && !brokenCovers.has(article.cover)"
+        v-if="coverFor(article)"
         class="thumbnail"
         :to="{ name: 'article', params: { id: article.id } }"
         tabindex="-1"
         aria-hidden="true"
       >
-        <img
-          :src="safeURL(article.cover)"
-          alt=""
-          loading="lazy"
-          @error="brokenCovers.add(article.cover)"
-        />
+        <img :src="coverFor(article)" alt="" loading="lazy" @error="brokenCovers.add(article.cover)" />
       </RouterLink>
     </article>
   </div>
@@ -96,10 +95,9 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <style scoped lang="scss">
 .article-row {
-  position: relative;
-  isolation: isolate;
   display: grid;
-  grid-template-columns: 4.4rem minmax(0, 1fr);
+  --date-width: 4.4rem;
+  grid-template-columns: var(--date-width) minmax(0, 1fr);
   align-items: center;
   column-gap: clamp(14px, 2vw, 28px);
   border-bottom: 1px solid var(--journal-rule);
@@ -109,7 +107,7 @@ onBeforeUnmount(() => observer?.disconnect());
   .awaiting-entry:not(.arrived):not(:focus-within) {
     opacity: 0;
   }
-  .arrived {
+  .arrived:not(:focus-within) {
     animation: article-rise 540ms cubic-bezier(0.2, 0.75, 0.22, 1)
       var(--delay, 0ms) backwards;
   }
@@ -124,10 +122,13 @@ onBeforeUnmount(() => observer?.disconnect());
     }
   }
 }
+.article-row:has(.thumbnail) {
+  grid-template-columns: var(--date-width) minmax(0, 1fr) var(--cover-width, 35%);
+}
 .article-row:not(:has(time)) .entry {
   grid-column: 1 / 3;
 }
-time {
+.date-stamp {
   display: grid;
   font:
     22px/1.15 Georgia,
@@ -184,28 +185,31 @@ time {
   text-decoration: underline;
 }
 .thumbnail {
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: -1;
-  width: 25%;
+  display: block;
+  height: clamp(60px, 5vw, 78px);
   overflow: hidden;
-  opacity: 0.27;
-  mask-image: linear-gradient(to right, #000 12%, transparent 100%);
+  border-radius: 3px;
+  background: #f0ece5;
+  mask-image: linear-gradient(to right, transparent, black 25%);
 }
 .thumbnail img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: blur(0.7px);
 }
 @media (max-width: 600px) {
   .article-row {
-    grid-template-columns: 44px minmax(0, 1fr);
+    --date-width: 44px;
+    --cover-width: 30%;
     gap: 9px;
     padding: 12px 0;
   }
-  time {
+  .thumbnail {
+    height: auto;
+    aspect-ratio: 1.7;
+  }
+  .date-stamp {
     font-size: 16px;
   }
   .entry-meta {

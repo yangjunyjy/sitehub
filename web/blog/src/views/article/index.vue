@@ -1,4 +1,5 @@
 <script setup>
+import ProjectArticleContext from './components/ProjectArticleContext.vue';
 import { onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ArticleActions from "./components/ArticleActions.vue";
@@ -97,10 +98,15 @@ onBeforeUnmount(() => {
           >
         </div>
       </header>
+      <ProjectArticleContext
+        v-if='article && route.query.project'
+        :slug='String(route.query.project)'
+        :article-id='String(route.params.id)'
+      />
       <ContentState v-if="loading" loading /><ContentState
         v-else-if="notFound"
-        title="这篇文章暂时不在这里"
-        description="文章可能已下线，回到首页看看其他故事吧。"
+        title="找不到这篇文章"
+        description="链接有误，或文章已下线。"
       /><ContentState
         v-else-if="error"
         :error="error"
@@ -115,7 +121,7 @@ onBeforeUnmount(() => {
             ># {{ tag.name }}</router-link
           >
         </div>
-        <button class="text-button" @click="share">分享这篇文章 ↗</button>
+        <button class="text-button" @click="share">复制文章链接</button>
         <p v-if="copyNotice" role="status">{{ copyNotice }}</p>
       </div>
       <template v-if="article">
@@ -130,7 +136,7 @@ onBeforeUnmount(() => {
         :article-id="String(route.params.id)"
       />
       <div class="article-back">
-        <router-link :to="{ name: 'home' }">← 回到文章列表</router-link>
+        <router-link :to="{ name: 'home', hash: '#articles' }">← 回到文章列表</router-link>
       </div>
     </section>
   </div>

@@ -95,7 +95,9 @@ func unifiedAPI(t *testing.T, authorizers ...rbacpb.RbacClient) (http.Handler, s
 		}
 	}
 	for _, key := range []string{
-		"GET /health", "GET /v1/blog/articles",
+		"GET /health", "GET /v1/blog/articles", "GET /v1/blog/projects", "GET /v1/blog/projects/detail",
+		"GET /v1/blog/admin/projects", "GET /v1/blog/admin/projects/detail",
+		"POST /v1/blog/admin/projects/save", "POST /v1/blog/admin/projects/delete",
 		"GET /v1/file/settings", "POST /v1/file/settings",
 		"POST /v1/blog/assets/upload", "GET /v1/blog/assets", "HEAD /v1/blog/assets",
 		"POST /v1/file/upload", "GET /v1/file/download", "HEAD /v1/file/download",

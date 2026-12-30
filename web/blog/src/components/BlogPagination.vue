@@ -86,4 +86,10 @@ button:first-child,
 button:last-child {
   font-size: 20px;
 }
+@media (pointer: coarse) {
+  button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 </style>

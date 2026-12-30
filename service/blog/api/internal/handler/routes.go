@@ -14,6 +14,7 @@ import (
 	editor "sitehub/service/blog/api/internal/handler/editor"
 	files "sitehub/service/blog/api/internal/handler/files"
 	health "sitehub/service/blog/api/internal/handler/health"
+	projects "sitehub/service/blog/api/internal/handler/projects"
 	reader "sitehub/service/blog/api/internal/handler/reader"
 	review "sitehub/service/blog/api/internal/handler/review"
 	settings "sitehub/service/blog/api/internal/handler/settings"
@@ -58,8 +59,44 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/articles/view",
 				Handler: articles.RecordViewHandler(serverCtx),
 			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects",
+				Handler: projects.PublicProjectsHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects/detail",
+				Handler: projects.PublicProjectHandler(serverCtx),
+			},
 		},
 		rest.WithPrefix("/v1/blog"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects",
+				Handler: projects.AdminProjectsHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/projects/detail",
+				Handler: projects.AdminProjectHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/projects/save",
+				Handler: projects.SaveProjectHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/projects/delete",
+				Handler: projects.DeleteProjectHandler(serverCtx),
+			},
+		},
+		rest.WithPrefix("/v1/blog/admin"),
 	)
 
 	server.AddRoutes(

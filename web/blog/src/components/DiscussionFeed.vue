@@ -44,11 +44,11 @@ onMounted(() => feed.load());
       >
     </header>
     <DiscussionComposer v-if="articleId" :article-id="articleId" />
-    <p v-if="feed.loading.value" role="status">正在读取{{ label }}…</p>
-    <p v-else-if="feed.error.value" role="alert">
+    <p v-if="feed.loading.value && !items.length" role="status">正在读取{{ label }}…</p>
+    <p v-if="feed.error.value" role="alert">
       {{ feed.error.value }} <button @click="feed.load()">重试</button>
     </p>
-    <ol v-else-if="items.length">
+    <ol v-else-if="items.length" :aria-busy="feed.loading.value">
       <li v-for="item in items" :key="item.id">
         <span class="avatar" aria-hidden="true">{{
           (item.nickname || "读者").slice(0, 1)
@@ -77,7 +77,7 @@ onMounted(() => feed.load());
         </div>
       </li>
     </ol>
-    <p v-else class="empty">还没有{{ label }}。</p>
+    <p v-else-if="!feed.loading.value" class="empty">还没有{{ label }}。</p>
     <nav v-if="pages > 1" :aria-label="label + '分页'">
       <button
         :disabled="page <= 1 || feed.loading.value"

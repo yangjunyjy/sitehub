@@ -132,10 +132,12 @@
   }
   code,
   kbd {
-    background: var(--journal-wash);
-    color: var(--journal-accent);
+    background: #fff;
+    border: 1px solid #dfe7ee;
+    box-shadow: 0 1px 2px rgb(48 65 82 / 8%);
+    color: #405b72;
     border-radius: 4px;
-    padding: 0.12em 0.32em;
+    padding: 0.14em 0.38em;
     font-size: 0.87em;
   }
   .code-block-wrapper,
@@ -209,6 +211,9 @@
     font: inherit;
     color: inherit;
     background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
   .hljs-comment,
   .hljs-quote {

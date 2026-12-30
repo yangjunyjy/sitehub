@@ -103,12 +103,12 @@ nav a {
   overflow-wrap: anywhere;
 }
 a[aria-current] {
-  border-left: 2px solid var(--journal-accent);
-  color: var(--journal-accent);
-  background: var(--journal-wash);
+  border-left: 2px solid #8ebcf0;
+  color: #3975ae;
+  background: #edf6ff;
 }
 a:hover {
-  color: var(--journal-accent);
+  color: #3975ae;
 }
 @media (max-width: 1179px) {
   .article-outline {

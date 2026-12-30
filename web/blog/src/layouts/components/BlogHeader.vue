@@ -9,6 +9,15 @@ const navigation = inject('navigation');
 const reload = () => window.location.reload();
 const route = useRoute(), menu = ref(false), showBackTop = ref(false), hidden = ref(false);
 const header = ref(null);
+const menuToggle = ref(null);
+function dismissOutside(event) {
+  if (menu.value && !header.value?.contains(event.target)) menu.value = false;
+}
+function dismissMenu() {
+  if (!menu.value) return;
+  menu.value = false;
+  menuToggle.value?.focus();
+}
 const { restore } = useMember();
 const overContent = ref(false);
 const solid = computed(() => ['article','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
@@ -82,6 +91,8 @@ watch(
 onMounted(() => {
   compactLayout = matchMedia("(max-width: 730px)");
   compactLayout.addEventListener("change", resetNavigation);
+  document.addEventListener("pointerdown", dismissOutside);
+  document.addEventListener("focusin", dismissOutside);
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onScroll);
   anchor = window.scrollY;
@@ -91,6 +102,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   clearTimeout(idleTimer);
   compactLayout?.removeEventListener("change", resetNavigation);
+  document.removeEventListener("pointerdown", dismissOutside);
+  document.removeEventListener("focusin", dismissOutside);
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
   cancelAnimationFrame(frame);
@@ -99,6 +112,7 @@ onBeforeUnmount(() => {
 <template>
   <header
     ref="header" class="blog-header"
+    @keydown.esc="dismissMenu"
     :class="{ 'is-solid': solid, 'is-hidden': hidden && !menu }"
   >
     <router-link class="blog-brand" :to="{ name: 'home' }"
@@ -121,6 +135,7 @@ onBeforeUnmount(() => {
       <MemberMenu :mobile-nav-open="menu" @open="menu = false" />
       <button
         class="menu-toggle"
+        ref="menuToggle"
         :aria-expanded="menu"
         aria-controls="mobile-navigation"
         aria-label="切换导航"

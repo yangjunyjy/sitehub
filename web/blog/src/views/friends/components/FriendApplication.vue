@@ -21,7 +21,7 @@ async function submit() {
     );
     if (data?.status !== "pending")
       throw new Error("申请状态尚未确认，请稍后查看或联系博主");
-    success.value = "申请已提交，正在等待博主审核。感谢你的相遇！";
+    success.value = "申请已提交，等待博主审核。";
     Object.assign(form, { name: "", url: "", description: "", avatar: "" });
   } catch (failure) {
     if (failure.status === 401) expired();
@@ -35,7 +35,7 @@ async function submit() {
   <section id="apply" class="friend-application">
     <div class="friend-application__heading">
       <h2>申请友链</h2>
-      <p>如果你也在认真记录生活，欢迎交换友链。提交后将由博主审核。</p>
+      <p>提交站点信息，博主审核后会把链接加到这里。</p>
     </div>
     <router-link v-if="!member.user" class="button" :to="{name:'login',query:{redirect: route.path+'#apply'}}">登录后申请友链 →</router-link>
     <form v-else class="form-grid" @submit.prevent="submit">
@@ -57,7 +57,7 @@ async function submit() {
           v-model="form.description"
           required
           maxlength="240"
-          placeholder="用一句话介绍你的世界" /></label
+          placeholder="你的博客主要写什么？" /></label
       ><label class="field full"
         >头像地址 <small>选填</small
         ><input
@@ -73,7 +73,7 @@ async function submit() {
       <div class="full form-footer">
         <small>请确保网站可正常访问，内容友善且持续更新。</small
         ><button class="button" :disabled="submitting">
-          {{ submitting ? "正在提交…" : "提交友链申请 ↗" }}
+          {{ submitting ? "正在提交…" : "提交友链申请" }}
         </button>
       </div>
     </form>

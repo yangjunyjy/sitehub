@@ -63,6 +63,11 @@ async function submit() {
     posting.value = false;
   }
 }
+function sendShortcut(event) {
+  if (event.isComposing || (!event.ctrlKey && !event.metaKey)) return;
+  event.preventDefault();
+  submit();
+}
 </script>
 <template>
   <div class="composer">
@@ -97,6 +102,7 @@ async function submit() {
         required
         placeholder="写下你的想法…"
         :readonly="posting"
+        @keydown.enter="sendShortcut"
       />
       <div class="tools">
         <button
@@ -105,6 +111,7 @@ async function submit() {
           type="button"
           aria-label="选择表情"
           :aria-expanded="palette"
+          :disabled="posting"
           @click="palette = !palette"
         >
           <BlogIcon name="smile" :size="19" />表情

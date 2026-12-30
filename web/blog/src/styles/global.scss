@@ -23,6 +23,9 @@ $accent: #695b99;
 * {
   box-sizing: border-box;
 }
+html {
+  scrollbar-gutter: stable;
+}
 body {
   margin: 0;
   background: radial-gradient(ellipse at 9% 43%, #e3e9fb, transparent 48%),
@@ -51,7 +54,7 @@ button,
 a,
 input,
 textarea {
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: rgb(135 67 46 / 14%);
 }
 button {
   cursor: pointer;

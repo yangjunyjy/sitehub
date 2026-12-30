@@ -23,6 +23,7 @@ const page = computed(() =>
     : 1,
 );
 const pageSize = 8;
+const keyword = computed(() => String(route.query.q || "").trim().slice(0, 200));
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 let generation = 0,
   controller;
@@ -45,9 +46,7 @@ async function load() {
         .split(",")
         .filter((value) => /^[1-9]\d*$/.test(value));
     if (props.search)
-      params.keyword = String(route.query.q || "")
-        .trim()
-        .slice(0, 200);
+      params.keyword = keyword.value;
     if (props.search && !params.keyword) {
       items.value = [];
       total.value = 0;
@@ -100,11 +99,12 @@ onBeforeUnmount(() => {
         <header class="section-heading">
           <h2>
             {{ heading }}
-            <small v-if="!loading && !error">{{ total }} 篇</small>
+            <small v-if="!error && (!loading || items.length) && (!search || keyword)">{{ loading ? '更新中…' : total + ' 篇' }}</small>
           </h2>
           <button
             v-if="!search"
             class="sort-button"
+            :aria-label="route.query.sort === 'hot' ? '按发布时间排序' : '按阅读量排序'"
             :class="{ active: route.query.sort === 'hot' }"
             @click="
               router.push({
@@ -129,8 +129,8 @@ onBeforeUnmount(() => {
         <ArticleList v-else-if="items.length" :items="items" />
         <ContentState
           v-else
-          :title="search ? '没有找到相关的文章' : undefined"
-          :description="search ? '换一个关键词，再试试看吧。' : undefined"
+          :title="search ? (keyword ? '没有找到相关文章' : '输入关键词查找文章') : '暂无文章'"
+          :description="search && keyword ? '可以试试更短的关键词。' : undefined"
         />
         <BlogPagination
           v-if="total && !error"

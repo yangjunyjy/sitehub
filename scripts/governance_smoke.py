@@ -1,4 +1,4 @@
-"""Real native Go gateway/Nacos/etcd integration harness used by smoke.py --governance.
+"""Real native Go gateway/etcd integration harness used by smoke.py --governance.
 
 Containers, network and credentials are unique per run; existing deployments
 are never stopped or reconfigured. On Windows, Docker runs in WSL Ubuntu.
@@ -16,7 +16,6 @@ import subprocess
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -32,7 +31,6 @@ class Harness:
         self.name = "sitehub-it-" + secrets.token_hex(5)
         self.namespace = self.name
         self.key, self.password = secrets.token_hex(24), secrets.token_hex(24)
-        self.token = ""
         self.containers, self.web, self.logs = [], [], []
         self.replicas = []
         self.gateways = []
@@ -40,27 +38,21 @@ class Harness:
         self.http_fixtures = []
         self.advertise_ip = "127.0.0.1"
         self.etcd_port = free_port()
+        self.etcd_binary = os.environ.get("SMOKE_ETCD_BINARY", "")
+        self.etcd_process = None
+        self.etcd_log = None
         self.network_created = False
         self.wsl_keepalive = None
         self.gateway_port, self.admin_port = free_port(), free_port()
-        while True:
-            candidate = free_port()
-            if candidate > 64000:
-                continue
-            try:
-                with socket.socket() as sock:
-                    sock.bind(("127.0.0.1", candidate + 1000))
-                self.nacos_port = candidate
-                break
-            except OSError:
-                pass
-        self.nacos_url = f"http://127.0.0.1:{self.nacos_port}/nacos/v1"
+        self.etcd_url = f"http://127.0.0.1:{self.etcd_port}"
         self.admin_url = f"http://127.0.0.1:{self.admin_port}"
         self.gateway_url = f"http://127.0.0.1:{self.gateway_port}"
         self.docker_prefix = ["wsl", "-d", os.environ.get("SMOKE_WSL_DISTRO", "Ubuntu"), "-u", "root", "--exec", "docker"] if os.name == "nt" else ["docker"]
         self.host_ip = os.environ.get("SMOKE_ADVERTISE_IP", "")
         if not self.host_ip:
-            if os.name == "nt":
+            if self.etcd_binary:
+                self.host_ip = "127.0.0.1"
+            elif os.name == "nt":
                 output = subprocess.check_output(["wsl", "-d", os.environ.get("SMOKE_WSL_DISTRO", "Ubuntu"), "--exec", "ip", "-json", "route"], encoding="utf-8")
                 self.host_ip = next(route["gateway"] for route in json.loads(output) if route.get("dst") == "default")
             else:
@@ -79,23 +71,63 @@ class Harness:
             return str(path)
         return subprocess.check_output(["wsl", "-d", os.environ.get("SMOKE_WSL_DISTRO", "Ubuntu"), "--exec", "wslpath", "-u", str(path)], encoding="utf-8").strip()
 
-    def nacos(self, method, path, values=None, expected=200):
-        values = dict(values or {})
-        if self.token:
-            values["accessToken"] = self.token
-        encoded = urlencode(values).encode()
-        url = self.nacos_url + path
-        if method == "GET":
-            url += "?" + encoded.decode()
-        request = Request(url, data=None if method == "GET" else encoded, method=method)
-        try:
-            with urlopen(request, timeout=8) as response:
-                status, data = response.status, response.read().decode()
-        except HTTPError as error:
-            status, data = error.code, error.read().decode()
-        if status != expected:
-            raise RuntimeError(f"Nacos {method} {path}: {status}, expected {expected}")
-        return data
+    def etcd(self, path, values):
+        request = Request(self.etcd_url + "/v3/" + path, data=json.dumps(values).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=8) as response:
+            return json.load(response)
+
+    @staticmethod
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
+
+    def config_key(self, name):
+        return f"/sitehub/config/{self.namespace}/SITEHUB/{name}.yaml"
+
+    def instance_records(self, service):
+        prefix = f"/sitehub/registry/{self.namespace}/SITEHUB/{service}/"
+        response = self.etcd("kv/range", {"key": self.encode(prefix), "range_end": self.encode(prefix[:-1] + "0")})
+        return [(record, json.loads(base64.b64decode(record["value"]))) for record in response.get("kvs", [])]
+
+    def providers(self, service):
+        return [value for _, value in self.instance_records(service)
+                if value["healthy"] and value["enabled"] and value["weight"] > 0]
+
+    def enable_instance(self, service, port, enabled):
+        records = [(record, value) for record, value in self.instance_records(service) if value["port"] == port]
+        assert records, f"missing registered instance: {service}:{port}"
+        for record, value in records:
+            value["enabled"] = enabled
+            self.etcd("kv/put", {"key": record["key"], "value": self.encode(json.dumps(value)),
+                                 "lease": record.get("lease", "0")})
+
+    def controlplane(self):
+        return {"Provider": "etcd", "Endpoints": [self.etcd_url], "Prefix": "/sitehub", "Namespace": self.namespace,
+                "Group": "SITEHUB", "DialTimeout": "3s", "RequestTimeout": "3s", "LeaseTTL": 5}
+
+    def start_etcd(self):
+        if self.etcd_binary:
+            if self.etcd_log is None:
+                self.etcd_log = (self.run / "etcd.log").open("ab")
+            peer = free_port()
+            self.etcd_process = subprocess.Popen([
+                self.etcd_binary, "--name", self.name, "--data-dir", str(self.run / "etcd-data"),
+                "--listen-client-urls", self.etcd_url, "--advertise-client-urls", self.etcd_url,
+                "--listen-peer-urls", f"http://127.0.0.1:{peer}",
+                "--initial-advertise-peer-urls", f"http://127.0.0.1:{peer}",
+                "--initial-cluster", f"{self.name}=http://127.0.0.1:{peer}",
+            ], stdout=self.etcd_log, stderr=self.etcd_log, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            self.docker("start", self.name + "-gateway-etcd")
+        self.wait(lambda: self.etcd("kv/range", {"key": self.encode("/ready")}), "etcd readiness")
+
+    def stop_etcd(self):
+        if self.etcd_binary:
+            if self.etcd_process is not None and self.etcd_process.poll() is None:
+                self.etcd_process.terminate()
+                self.etcd_process.wait(timeout=15)
+        else:
+            self.docker("stop", "--time", "5", self.name + "-gateway-etcd")
 
     def wait(self, test, description, timeout=90):
         deadline = time.monotonic() + timeout
@@ -115,27 +147,18 @@ class Harness:
         self.containers.append(name)
 
     def start(self):
-        if os.name == "nt":
+        if os.name == "nt" and not self.etcd_binary:
             # WSL can shut down when its last foreground Windows session exits,
             # even with detached containers. Keep stdin open for this test only.
             self.wsl_keepalive = subprocess.Popen(["wsl", "-d", os.environ.get("SMOKE_WSL_DISTRO", "Ubuntu"), "--exec", "cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self.docker("network", "create", self.name)
-        self.network_created = True
-        print("Starting isolated Nacos, etcd and native Go gateway", flush=True)
-        self.start_container("nacos", os.environ.get("SMOKE_NACOS_IMAGE", "nacos/nacos-server:v2.5.1"), [
-            "-p", f"127.0.0.1:{self.nacos_port}:8848", "-p", f"127.0.0.1:{self.nacos_port + 1000}:9848",
-            "-e", "MODE=standalone", "-e", "NACOS_AUTH_ENABLE=true",
-            "-e", "NACOS_AUTH_TOKEN=" + base64.b64encode(secrets.token_bytes(48)).decode(),
-            "-e", "NACOS_AUTH_IDENTITY_KEY=sitehub-it", "-e", "NACOS_AUTH_IDENTITY_VALUE=" + secrets.token_hex(24),
-            "-e", "JVM_XMS=256m", "-e", "JVM_XMX=512m", "-e", "JVM_XMN=128m",
-        ], [])
-        self.start_container("gateway-etcd", "quay.io/coreos/etcd:v3.5.21", ["-p", f"127.0.0.1:{self.etcd_port}:2379"], [
-            "etcd", "--listen-client-urls=http://0.0.0.0:2379", "--advertise-client-urls=http://gateway-etcd:2379",
-        ])
-        self.wait(lambda: self.nacos("GET", "/console/health/readiness"), "Nacos readiness", 120)
-        self.nacos("POST", "/auth/users/admin", {"password": self.password})
-        self.token = json.loads(self.nacos("POST", "/auth/login", {"username": "nacos", "password": self.password}))["accessToken"]
-        self.nacos("POST", "/console/namespaces", {"customNamespaceId": self.namespace, "namespaceName": self.namespace, "namespaceDesc": "isolated integration test"})
+        print("Starting isolated etcd and native Go gateway", flush=True)
+        if not self.etcd_binary:
+            self.docker("network", "create", self.name)
+            self.network_created = True
+            self.start_container("gateway-etcd", "quay.io/coreos/etcd:v3.5.21", ["-p", f"127.0.0.1:{self.etcd_port}:2379"], [
+                "etcd", "--listen-client-urls=http://0.0.0.0:2379", "--advertise-client-urls=http://gateway-etcd:2379",
+            ])
+        self.start_etcd()
         self.seed_manifest = self.run / "gateway-seed.json"
         self.seed_manifest.write_text((self.root / "gateway/etc/routes.json").read_text(encoding="utf-8"), encoding="utf-8")
         self.start_gateway("gateway", self.gateway_port, self.admin_port)
@@ -148,7 +171,7 @@ class Harness:
             "Log": {"Mode": "console", "Level": "error"},
             "Admin": {"Listen": f"127.0.0.1:{admin_port}", "Key": self.key, "AllowedCIDRs": ["127.0.0.1/32"]},
             "Etcd": {"Endpoints": [f"http://127.0.0.1:{self.etcd_port}"], "Key": f"/sitehub/{self.name}/gateway/v1/config"},
-            "Nacos": {"Servers": [f"127.0.0.1:{self.nacos_port}"], "NamespaceID": self.namespace, "Group": "SITEHUB", "Username": "nacos", "Password": self.password, "StateDir": str(self.run / (name + "-nacos"))},
+            "ControlPlane": self.controlplane(),
             "Discovery": {"Enabled": True, "MaxStale": "5s"},
             "HTTP": {"ShutdownTimeout": "5s"},
         }
@@ -186,20 +209,20 @@ class Harness:
 
     def publish_config(self, name, data):
         content = data if isinstance(data, str) else json.dumps(data)
-        self.nacos("POST", "/cs/configs", {"tenant": self.namespace, "group": "SITEHUB", "dataId": name + ".yaml", "content": content, "type": "yaml"})
+        self.etcd("kv/put", {"key": self.encode(self.config_key(name)), "value": self.encode(content)})
 
     def configure(self, name, data):
-        if name not in [f"{d}-{k}" for d in ["rbac", "blog", "product", "file"] for k in ["api", "rpc"]] + ["scheduler"]:
+        if name not in self.ports:
             return data
         data = copy.deepcopy(data)
         for value in data.values():
             if isinstance(value, dict) and "Endpoints" in value:
                 endpoint = value.pop("Endpoints")[0]
                 target = next(key for key, port in self.ports.items() if str(port) == endpoint.rsplit(":", 1)[1])
-                value["Target"] = "nacos:///" + target
-        data.update(Nacos={"Servers": [f"127.0.0.1:{self.nacos_port}"], "NamespaceID": self.namespace, "Group": "SITEHUB", "Username": "nacos", "Password": self.password, "StateDir": str(self.run / "nacos-client")},
+                value["Target"] = "discovery:///" + target
+        data.update(ControlPlane=self.controlplane(),
                     Registry={"Enabled": True, "AdvertiseIP": self.advertise_ip, "AllowLoopback": True, "MaxStale": "5s", "StartupTimeout": "30s"},
-                    ConfigCenter={"Enabled": True, "DataID": name + ".yaml"},
+                    ConfigCenter={"Enabled": True, "Key": name + ".yaml"},
                     Runtime={"Maintenance": False, "MaxConcurrentRequests": 1000},
                     Shutdown={"WrapUpTime": "10s", "WaitTime": "75s"})
         if "ListenOn" in data:
@@ -237,12 +260,12 @@ class Harness:
             return
         manifest = json.loads((self.root / "gateway/etc/routes.json").read_text(encoding="utf-8"))
         node_ports = {}
-        for app in ["site", "admin"]:
+        for app in ["product", "blog", "admin"]:
             port = free_port()
             node_ports[app] = port
             log = (self.run / ("web-" + app + ".log")).open("wb")
             self.logs.append(log)
-            self.web.append(subprocess.Popen(["node", str(self.root / "web/server/start.mjs"), "--app", app], cwd=self.root,
+            self.web.append(subprocess.Popen(["node", str(self.root / "web" / app / "server/start.mjs")], cwd=self.root,
                            env={**os.environ, "HOST": "0.0.0.0", "PORT": str(port)}, stdout=log, stderr=log, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
             def ready():
                 with urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2) as response:
@@ -254,18 +277,21 @@ class Harness:
         for audience, plugins in manifest["profiles"].items():
             host = "admin.sitehub.local" if audience == "admin" else "sitehub.local"
             plugins["browser-session"]["origins"].append(f"http://{host}:{self.gateway_port}")
+        for public_host in ["blog.sitehub.local", "product.sitehub.local"]:
+            manifest["profiles"]["site"]["browser-session"]["origins"].append(f"http://{public_host}:{self.gateway_port}")
         self.manifest = self.run / "gateway.json"
         self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
         self.ctl("validate", self.manifest)
         self.ctl("publish", self.manifest)
-        self.wait(lambda: self.request("/v1/blog/articles")[0] == 200, "gateway to Nacos-discovered blog API")
+        self.wait(lambda: self.request("/v1/blog/articles")[0] == 200, "gateway to discovered blog API")
 
     def verify(self, member_token):
         def instances(name):
-            return json.loads(self.nacos("GET", "/ns/instance/list", {"namespaceId": self.namespace, "groupName": "SITEHUB", "serviceName": name, "healthyOnly": "true"}))["hosts"]
+            return self.providers(name)
         for name in self.ports:
             self.wait(lambda: len(instances(name)) == 1, "registration of " + name)
-        assert not instances("scheduler"), "scheduler registered a fake provider"
+        for retired in ["file-api", "file-rpc", "blog-rpc", "product-rpc", "scheduler"]:
+            assert not instances(retired), "merged component registered an obsolete provider: " + retired
         self.setup_routes()
         assert self.request("/", "unknown.test")[0] == 404
         assert self.request("/v1/unknown/route")[0] == 404
@@ -318,7 +344,7 @@ class Harness:
         self.verify_http_discovery()
         self.verify_discovery_recovery()
         (self.run / "governance-result.json").write_text(json.dumps({"passed": True, "checks": [
-            "eight service registrations and scheduler consumer only",
+            "four service registrations; file and scheduler are embedded in blog",
             "Host routing, audience isolation, Origin checks and Range/HEAD",
             "business runtime config commit, invalid/static rejection and recovery",
             "gateway whole-document publish, rate limit and versioned rollback",
@@ -326,7 +352,7 @@ class Harness:
             "etcd outage retains applied traffic and watch resumes after recovery",
             "HTTP authoritative empty discovery list and recovery",
             "RPC replica failover, authoritative empty discovery and recovery",
-            "Nacos outage expires stale HTTP/RPC addresses and automatically recovers",
+            "etcd outage expires stale HTTP/RPC addresses and automatically recovers",
         ]}, indent=2), encoding="utf-8")
 
     def verify_shared_configuration(self):
@@ -369,14 +395,13 @@ class Harness:
 
         # Existing traffic does not depend on the configuration store's live
         # availability. A failed publication must not alter the applied snapshot.
-        self.docker("stop", "--time", "5", self.name + "-gateway-etcd")
+        self.stop_etcd()
         self.control(expected=503)
         for gateway in (self.gateway_url, replica_url):
-            assert self.request("/v1/blog/articles", gateway_url=gateway)[0] == 200
             assert self.request("/v1/unknown/route", gateway_url=gateway)[0] == 404
         self.control("PUT", data=candidates[0], revision=restored["revision"], expected=503)
         assert self.request("/v1/unknown/route")[0] == 404
-        self.docker("start", self.name + "-gateway-etcd")
+        self.start_etcd()
         self.wait(lambda: self.control()["revision"] == restored["revision"], "etcd preserves last committed config after restart")
         next_state = self.control("PUT", data=change_status(before["manifest"], 410), revision=restored["revision"], admin_url=replica_admin)
         self.wait(lambda: self.control()["applied_revision"] == next_state["revision"], "watch resumes after etcd restart")
@@ -384,12 +409,12 @@ class Harness:
         final_state = self.control("PUT", data=before["manifest"], revision=next_state["revision"])
         self.wait(lambda: self.control(admin_url=replica_admin)["applied_revision"] == final_state["revision"], "final rollback after etcd recovery")
         assert self.request("/v1/unknown/route", gateway_url=replica_url)[0] == 404
+        self.wait(lambda: self.request("/v1/blog/articles", gateway_url=replica_url)[0] == 200, "business discovery resumes after shared store restart")
         print("GOVERNANCE PASS etcd outage retains applied traffic, rejects uncommitted changes and resumes watch", flush=True)
 
     def verify_http_discovery(self):
         def enable(enabled):
-            self.nacos("PUT", "/ns/instance", {"namespaceId": self.namespace, "groupName": "SITEHUB", "serviceName": "blog-api",
-                       "ip": self.advertise_ip, "port": self.ports["blog-api"], "clusterName": "DEFAULT", "ephemeral": "true", "enabled": str(enabled).lower(), "weight": 100})
+            self.enable_instance("blog-api", self.ports["blog-api"], enabled)
         enable(False)
         self.wait(lambda: self.request("/v1/blog/articles")[0] == 503, "authoritative empty HTTP API list")
         # The API still serves directly: 503 must originate from registry
@@ -402,32 +427,31 @@ class Harness:
 
     def verify_discovery_recovery(self):
         replica_port = free_port()
-        config = json.loads((self.run / "blog-rpc.json").read_text())
+        config = json.loads((self.run / "rbac-rpc.json").read_text())
         config["ListenOn"] = f"0.0.0.0:{replica_port}"
-        config["Nacos"]["StateDir"] = str(self.run / "replica-cache")
-        path = self.run / "blog-rpc-replica.json"
+        path = self.run / "rbac-rpc-replica.json"
         path.write_text(json.dumps(config), encoding="utf-8")
-        log = (self.run / "blog-rpc-replica.log").open("wb")
+        log = (self.run / "rbac-rpc-replica.log").open("wb")
         self.logs.append(log)
-        binary = self.root / ".tmp/smoke/bin" / ("blog-rpc.exe" if os.name == "nt" else "blog-rpc")
+        binary = self.root / ".tmp/smoke/bin" / ("rbac-rpc.exe" if os.name == "nt" else "rbac-rpc")
         process = subprocess.Popen([str(binary), "-f", str(path)], cwd=self.root, stdout=log, stderr=log, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.replicas.append(process)
         def providers():
-            return json.loads(self.nacos("GET", "/ns/instance/list", {"namespaceId": self.namespace, "groupName": "SITEHUB", "serviceName": "blog-rpc", "healthyOnly": "true"}))["hosts"]
+            return self.providers("rbac-rpc")
         self.wait(lambda: len(providers()) == 2, "second RPC instance")
         def enable(port, enabled):
-            self.nacos("PUT", "/ns/instance", {"namespaceId": self.namespace, "groupName": "SITEHUB", "serviceName": "blog-rpc", "ip": self.advertise_ip, "port": port, "clusterName": "DEFAULT", "ephemeral": "true", "enabled": str(enabled).lower(), "weight": 100})
+            self.enable_instance("rbac-rpc", port, enabled)
         def health():
             try:
-                with urlopen(f"http://127.0.0.1:{self.ports['blog-api']}/health", timeout=3) as response:
+                with urlopen(f"http://127.0.0.1:{self.ports['rbac-api']}/health", timeout=3) as response:
                     return response.status
             except HTTPError as error:
                 return error.code
-        enable(self.ports["blog-rpc"], False)
+        enable(self.ports["rbac-rpc"], False)
         self.wait(lambda: health() == 200, "RPC failover to second instance")
         enable(replica_port, False)
         self.wait(lambda: health() == 503, "authoritative empty RPC list")
-        enable(self.ports["blog-rpc"], True)
+        enable(self.ports["rbac-rpc"], True)
         self.wait(lambda: health() == 200, "RPC recovery after empty list")
         process.terminate()
         process.wait(timeout=10)
@@ -436,15 +460,15 @@ class Harness:
             self.wait(lambda: health() == 503, "registry disconnect exceeds RPC MaxStale", 60)
             self.wait(lambda: self.request("/v1/blog/articles")[0] == 503, "gateway business requests during registry outage", 60)
         def recovery_checks():
-            self.wait(lambda: health() == 200, "RPC re-registration after Nacos restart", 90)
-            self.wait(lambda: self.request("/v1/blog/articles")[0] == 200, "gateway business recovery after Nacos restart", 90)
+            self.wait(lambda: health() == 200, "RPC re-registration after etcd restart", 90)
+            self.wait(lambda: self.request("/v1/blog/articles")[0] == 200, "gateway business recovery after etcd restart", 90)
         self.verify_registry_probe(outage_checks, recovery_checks)
-        print("GOVERNANCE PASS Nacos outage, stale-address expiry and automatic recovery", flush=True)
+        print("GOVERNANCE PASS etcd outage, stale-address expiry and automatic recovery", flush=True)
 
     def verify_registry_probe(self, outage_checks=None, recovery_checks=None):
         """Prove HTTP MaxStale independently of API/RPC health dependencies.
 
-        This persistent Nacos instance remains a healthy ordinary HTTP server
+        This persistent registry fixture remains a healthy ordinary HTTP server
         while the registry is stopped. Thus a gateway 503 cannot be attributed
         to the backend's health endpoint failing because of another service.
         """
@@ -466,12 +490,12 @@ class Harness:
         worker.start()
         self.http_fixtures.append((server, worker))
         port = server.server_port
-        # Persistent Nacos instances are actively checked by the Nacos server,
-        # so this address must also be reachable from its Docker container.
-        probe_ip = socket.gethostbyname(self.host_ip)
-        instance = {"namespaceId": self.namespace, "groupName": "SITEHUB", "serviceName": "probe-api",
-                    "ip": probe_ip, "port": port, "clusterName": "DEFAULT", "ephemeral": "false", "enabled": "true", "healthy": "true", "weight": 100}
-        self.nacos("POST", "/ns/instance", instance)
+        # The native gateway reaches this fixture directly; no service health
+        # dependency can explain a 503 caused by stale discovery expiration.
+        instance_key = f"/sitehub/registry/{self.namespace}/SITEHUB/probe-api/probe"
+        instance = {"id": "probe", "service": "probe-api", "ip": self.advertise_ip,
+                    "port": port, "enabled": True, "healthy": True, "weight": 100}
+        self.etcd("kv/put", {"key": self.encode(instance_key), "value": self.encode(json.dumps(instance))})
         before = self.control()
         document = copy.deepcopy(before["manifest"])
         document["upstreams"]["registry-probe"] = {
@@ -489,16 +513,16 @@ class Harness:
         for gateway in self.gateway_addresses:
             self.wait(lambda gateway=gateway: self.request("/registry-probe", gateway_url=gateway)[0] == 200, "gateway discovers standalone healthy HTTP probe")
         assert direct_health()
-        self.nacos("PUT", "/ns/instance", {**instance, "enabled": "false"})
+        self.enable_instance("probe-api", port, False)
         for gateway in self.gateway_addresses:
             self.wait(lambda gateway=gateway: self.request("/registry-probe", gateway_url=gateway)[0] == 503, "HTTP probe authoritative empty list")
         assert direct_health(), "probe health changed while disabled in discovery"
-        self.nacos("PUT", "/ns/instance", instance)
+        self.enable_instance("probe-api", port, True)
         for gateway in self.gateway_addresses:
             self.wait(lambda gateway=gateway: self.request("/registry-probe", gateway_url=gateway)[0] == 200, "HTTP probe discovery re-enabled")
         print("GOVERNANCE PASS independently healthy HTTP probe discovery, disabled instance and recovery", flush=True)
 
-        self.docker("stop", "--time", "5", self.name + "-nacos")
+        self.stop_etcd()
         assert direct_health(), "healthy HTTP fixture must survive registry outage"
         for gateway in self.gateway_addresses:
             self.wait(lambda gateway=gateway: self.request("/registry-probe", gateway_url=gateway)[0] == 503, "HTTP discovery MaxStale expires despite healthy upstream", 60)
@@ -506,8 +530,7 @@ class Harness:
         print("GOVERNANCE PASS HTTP MaxStale returns 503 while direct upstream health remains 200", flush=True)
         if outage_checks:
             outage_checks()
-        self.docker("start", self.name + "-nacos")
-        self.wait(lambda: self.nacos("GET", "/console/health/readiness"), "restarted Nacos", 120)
+        self.start_etcd()
         for gateway in self.gateway_addresses:
             self.wait(lambda gateway=gateway: self.request("/registry-probe", gateway_url=gateway)[0] == 200, "HTTP discovery automatically recovers existing persistent instance", 90)
         assert direct_health()
@@ -515,7 +538,7 @@ class Harness:
             recovery_checks()
         current = self.control()
         self.control("PUT", data=before["manifest"], revision=current["revision"])
-        self.nacos("DELETE", "/ns/instance", instance)
+        self.etcd("kv/deleterange", {"key": self.encode(instance_key)})
         server.shutdown()
         server.server_close()
         worker.join(timeout=5)
@@ -523,7 +546,7 @@ class Harness:
         print("GOVERNANCE PASS independent healthy HTTP probe: empty discovery, MaxStale expiry and automatic recovery", flush=True)
 
     def browser_env(self):
-        return {"WEB_ADMIN_URL": f"http://admin.sitehub.local:{self.gateway_port}", "WEB_SITE_URL": f"http://sitehub.local:{self.gateway_port}"}
+        return {"WEB_BLOG_URL": f"http://blog.sitehub.local:{self.gateway_port}", "WEB_ADMIN_URL": f"http://admin.sitehub.local:{self.gateway_port}", "WEB_SITE_URL": f"http://sitehub.local:{self.gateway_port}"}
 
     def close(self):
         for process in self.gateways + self.web + self.replicas:
@@ -553,3 +576,7 @@ class Harness:
                 self.wsl_keepalive.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self.wsl_keepalive.terminate()
+        if self.etcd_binary:
+            self.stop_etcd()
+        if self.etcd_log:
+            self.etcd_log.close()

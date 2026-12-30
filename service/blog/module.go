@@ -21,6 +21,7 @@ type Module struct {
 	StorageSettings contract.Settings
 	Uploads         blogservice.UploadService
 	PrivateStorage  contract.PrivateStorage
+	Projects        blogservice.ProjectService
 }
 
 func New(db *gorm.DB, uploadConfig coreconfig.UploadConfig, settingsStore settings.Store, storageSecret string) *Module {
@@ -32,6 +33,7 @@ func New(db *gorm.DB, uploadConfig coreconfig.UploadConfig, settingsStore settin
 	storageSettings := blogservice.NewStorageSettingsWithDefaults(settingsStore, defaults)
 	privateStorage := blogservice.NewPrivateStorage(&uploadConfig, storageSettings, storageSecret)
 	articles := mysql.NewArticleRepositoryImpl(db)
+	projects := mysql.NewProjectRepository(db)
 	return &Module{
 		Community:       mysql.NewCommunityRepository(db),
 		Reader:          mysql.NewReaderRepository(db),
@@ -43,5 +45,6 @@ func New(db *gorm.DB, uploadConfig coreconfig.UploadConfig, settingsStore settin
 		StorageSettings: storageSettings,
 		Uploads:         blogservice.NewUploadService(&uploadConfig, storageSettings),
 		PrivateStorage:  privateStorage,
+		Projects:        blogservice.NewProjectService(projects),
 	}
 }

@@ -13,7 +13,24 @@ export async function checkJournalLayout({ page, origin, artifacts }) {
   await page.waitForFunction(() =>
     document.querySelector("#articles .article-row.arrived"),
   );
-  assert.equal(await rows.locator(".thumbnail").count(), 0);
+  async function checkCover(expectedFraction) {
+    const row = rows.nth(1);
+    const cover = row.locator(".thumbnail");
+    await cover.locator("img").evaluate(image => image.decode());
+    await row.evaluate(async element => {
+      await Promise.all(element.getAnimations().map(animation => animation.finished));
+    });
+    const [bounds, image, title, date] = await Promise.all([
+      row.boundingBox(), cover.boundingBox(), row.locator(".entry").boundingBox(),
+      row.locator("time").boundingBox(),
+    ]);
+    assert(date.x + date.width <= title.x && title.x + title.width <= image.x);
+    assert(Math.abs(image.x + image.width - bounds.x - bounds.width) < 1);
+    assert(Math.abs(image.width - bounds.width * expectedFraction) < 1, `Cover width ${image.width}, row width ${bounds.width}`);
+    assert.equal(await rows.first().locator(".thumbnail").count(), 0);
+  }
+  await checkCover(0.35);
+  await page.locator(".feed-main").screenshot({ path: artifacts + "/article-covers-desktop.png", animations: "disabled" });
   const heights = await rows.evaluateAll((elements) =>
     elements.map((row) => Math.round(row.offsetHeight)),
   );
@@ -79,6 +96,11 @@ export async function checkJournalLayout({ page, origin, artifacts }) {
     waitUntil: "networkidle",
   });
   await pager.getByText("第 1 / 1 页").waitFor();
+  assert(
+    await rows.nth(1).locator(".thumbnail").isVisible(),
+  );
+  await checkCover(0.30);
+  await page.locator(".feed-main").screenshot({ path: artifacts + "/article-covers-mobile.png", animations: "disabled" });
   assert(
     await rows
       .first()

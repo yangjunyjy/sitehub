@@ -25,7 +25,7 @@
   background: rgb(27 32 65 / 40%);
   backdrop-filter: blur(16px) saturate(130%);
   transition:
-    transform 340ms cubic-bezier(.22,.75,.2,1),
+    transform 210ms cubic-bezier(.22,.75,.2,1),
     color .25s, background-color .3s,
     box-shadow 0.3s;
   &.is-hidden:not(:has(:focus-visible)) {
@@ -120,7 +120,17 @@
     display: none;
   }
   .menu-toggle {
-    display: block;
+    display: grid;
+    place-items: center;
+  }
+  .header-actions > a, .menu-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .header-actions {
+    gap: 6px;
   }
   .blog-header {
     height: 56px;
@@ -133,6 +143,7 @@
     grid-template-columns: 1fr;
     max-height: 75dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
     position: absolute;
     top: calc(100% + 6px);
     border-radius: 18px;

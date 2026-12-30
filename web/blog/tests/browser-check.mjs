@@ -58,6 +58,7 @@ const apiFixture = async (route) => {
       id: String(index + 1), title, publishedAt: "2026-11-" + (21 - index), views: 12 - index,
       isTop: index === 0, category: {id:"1", name:index % 2 ? "随笔" : "开发手记"},
       tags: index % 2 ? [] : [{id:"2", name:"golang"}],
+      cover: index === 1 ? "/test-article-cover.svg" : "",
       summary: index === 1 ? "从一个 go.mod 文件开始，整理项目的依赖和版本。" : "",
     }));
     const matching = params.has("categoryID") ? records.slice(0, 3) : records;
@@ -150,6 +151,20 @@ const apiFixture = async (route) => {
   return route.fulfill({ json: { code: 0, message: "ok", data } });
 };
 await context.route("**/v1/**",apiFixture);
+await context.route("**/test-article-cover.svg", route => route.fulfill({
+  contentType: "image/svg+xml",
+  body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+    <rect width="480" height="180" fill="#efe7d6"/>
+    <path d="M0 162L480 176V180H0Z" fill="#364958"/>
+    <g fill="#354958" font-family="sans-serif">
+      <text x="64" y="83" font-size="29" font-weight="bold">Go Modules</text>
+      <text x="66" y="113" font-size="17">模块与版本</text>
+    </g>
+    <path d="M315 88H350V53H388M350 88V121H388" fill="none" stroke="#ab8652" stroke-width="4"/>
+    <g fill="#364958"><rect x="280" y="74" width="46" height="28" rx="4"/>
+      <rect x="382" y="39" width="52" height="28" rx="4"/><rect x="382" y="107" width="52" height="28" rx="4"/></g>
+  </svg>`,
+}));
 const page = await context.newPage();
 page.on("pageerror", (error) => errors.push(error.message));
 async function scrollHeaderTo(position, shown) {
@@ -238,7 +253,7 @@ try {
         await image.decode();
       });
     }
-    if (path === "/missing-page") await page.getByText("404 · NOT FOUND").waitFor();
+    if (path === "/missing-page") await page.getByRole("heading", { name: "找不到这个页面" }).waitFor();
     assert(await page.locator("main").innerText(), "Empty main for " + path);
     assert(
       await page
@@ -367,11 +382,11 @@ try {
     .getByPlaceholder("https://your-blog.com", { exact: true })
     .fill("https://example.test");
   await page
-    .getByPlaceholder("用一句话介绍你的世界")
+    .getByLabel("站点介绍")
     .fill("Isolated browser form validation");
-  await page.getByRole("button", { name: "提交友链申请 ↗" }).click();
+  await page.getByRole("button", { name: "提交友链申请" }).click();
   await page
-    .getByText("申请已提交，正在等待博主审核。感谢你的相遇！", { exact: true })
+    .getByText("申请已提交，等待博主审核。", { exact: true })
     .waitFor();
   await page.goto(origin + "/messages", { waitUntil: "networkidle" });
   assert.equal(await page.getByLabel('留言内容').count(), 0);
@@ -442,7 +457,7 @@ try {
   await palette.getByRole("button", {name:"鼓掌"}).click();
   assert.equal(await page.getByLabel("评论内容").inputValue(),"文章下的评论👏");
   const comment = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/blog/messages'));
-  await page.getByRole('button', { name: '发送评论' }).click();
+  await page.getByLabel("评论内容", { exact: true }).press("Control+Enter");
   assert.equal((await comment).postDataJSON().articleId, 1);
   await page.getByText('评论已提交，审核通过后公开显示。').waitFor();
   await page
@@ -522,6 +537,15 @@ try {
       .getByText("分类", { exact: true })
       .waitFor();
     if (path === "/") {
+      const toggle = page.getByRole("button", { name: "切换导航" });
+      await toggle.press("Escape");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert(await toggle.evaluate(button => button === document.activeElement));
+      await toggle.click();
+      await page.locator(".scroll-down").click({ position: { x: 2, y: 2 } });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await scrollHeaderTo(0, true);
+      await toggle.click();
       await scrollHeaderTo(240, true);
       await page.setViewportSize({ width: 844, height: 390 });
       await page.waitForFunction(() => !document.querySelector("#mobile-navigation"));

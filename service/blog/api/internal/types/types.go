@@ -195,6 +195,65 @@ type PublicArticleRequest struct {
 	ID uint64 `form:"id,optional"`
 }
 
+type PublicProjectsRequest struct {
+	Page     int64  `form:"page,optional"`
+	PageSize int64  `form:"pageSize,optional"`
+	Keyword  string `form:"keyword,optional"`
+	Category string `form:"category,optional"`
+	Status   string `form:"status,optional"`
+	Sort     string `form:"sort,optional"`
+}
+
+type PublicProjectRequest struct {
+	Slug string `form:"slug,optional"`
+}
+
+type AdminProjectsRequest struct {
+	Page     int64  `form:"page,optional"`
+	PageSize int64  `form:"pageSize,optional"`
+	Keyword  string `form:"keyword,optional"`
+	Status   string `form:"status,optional"`
+	Sort     string `form:"sort,optional"`
+}
+
+type AdminProjectRequest struct {
+	ID uint64 `form:"id,optional"`
+}
+
+type ProjectChapterInput struct {
+	ArticleID uint64 `json:"articleId"`
+	SortOrder int    `json:"sortOrder,optional"`
+	Required  bool   `json:"required,optional"`
+}
+
+type ProjectStageInput struct {
+	Title       string                `json:"title"`
+	Description string                `json:"description,optional"`
+	SortOrder   int                   `json:"sortOrder,optional"`
+	Articles    []ProjectChapterInput `json:"articles,optional"`
+}
+
+type SaveProjectRequest struct {
+	ID                uint64              `json:"id,optional"`
+	Title             string              `json:"title"`
+	Slug              string              `json:"slug"`
+	Cover             string              `json:"cover,optional"`
+	Summary           string              `json:"summary,optional"`
+	Description       string              `json:"description,optional"`
+	Category          string              `json:"category,optional"`
+	Status            string              `json:"status,optional"`
+	Progress          uint8               `json:"progress,optional"`
+	Tags              []string            `json:"tags,optional"`
+	Featured          bool                `json:"featured,optional"`
+	PublicationStatus string              `json:"publicationStatus,optional"`
+	AuthorName        string              `json:"authorName,optional"`
+	Stages            []ProjectStageInput `json:"stages,optional"`
+}
+
+type DeleteProjectRequest struct {
+	ID uint64 `json:"id"`
+}
+
 type PublicArticlesRequest struct {
 	Page       int64    `form:"page,optional"`
 	PageSize   int64    `form:"pageSize,optional"`

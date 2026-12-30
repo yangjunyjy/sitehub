@@ -56,6 +56,53 @@ type ArticlePage struct {
 	PageSize Int64             `json:"pageSize"`
 }
 
+type ProjectAuthor struct {
+	ID   Uint64 `json:"id"`
+	Name string `json:"name"`
+}
+
+type ProjectArticle struct {
+	ID          Uint64     `json:"id"`
+	Title       string     `json:"title"`
+	Summary     string     `json:"summary"`
+	ReadingTime Int64      `json:"readingTime"`
+	PublishedAt *time.Time `json:"publishedAt"`
+}
+
+type ProjectStage struct {
+	ID          Uint64               `json:"id"`
+	Title       string               `json:"title"`
+	Description string               `json:"description"`
+	Articles    List[ProjectArticle] `json:"articles"`
+}
+
+type ProjectView struct {
+	ID                Uint64             `json:"id"`
+	Slug              string             `json:"slug"`
+	Title             string             `json:"title"`
+	Cover             string             `json:"cover"`
+	Summary           string             `json:"summary"`
+	Description       string             `json:"description"`
+	Category          string             `json:"category"`
+	Status            string             `json:"status"`
+	Progress          Uint64             `json:"progress"`
+	Tags              List[string]       `json:"tags"`
+	Featured          bool               `json:"featured"`
+	PublicationStatus string             `json:"publicationStatus"`
+	UpdatedAt         *time.Time         `json:"updatedAt"`
+	Author            *ProjectAuthor     `json:"author"`
+	ArticleCount      Int64              `json:"articleCount"`
+	StageCount        Int64              `json:"stageCount"`
+	Stages            List[ProjectStage] `json:"stages"`
+}
+
+type ProjectPage struct {
+	Items    List[ProjectView] `json:"items"`
+	Total    Int64             `json:"total"`
+	Page     Int64             `json:"page"`
+	PageSize Int64             `json:"pageSize"`
+}
+
 type ArticleStats struct {
 	Total      Int64       `json:"total"`
 	Published  Int64       `json:"published"`
