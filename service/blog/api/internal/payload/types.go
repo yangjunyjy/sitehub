@@ -49,6 +49,25 @@ type ArticleOptions struct {
 	Tags       List[ArticleLabel] `json:"tags"`
 }
 
+type ImportArticleResult struct {
+	RequestID string `json:"requestID"`
+	ID        Uint64 `json:"id"`
+	Message   string `json:"message"`
+}
+
+type ImportArticlesResult struct {
+	Items List[ImportArticleResult] `json:"items"`
+}
+
+type BatchArticleResultItem struct {
+	ID      Uint64 `json:"id"`
+	Message string `json:"message"`
+}
+
+type BatchArticleResult struct {
+	Items List[BatchArticleResultItem] `json:"items"`
+}
+
 type ArticlePage struct {
 	Items    List[ArticleView] `json:"items"`
 	Total    Int64             `json:"total"`

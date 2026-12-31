@@ -20,7 +20,8 @@ function dismissMenu() {
 }
 const { restore } = useMember();
 const overContent = ref(false);
-const solid = computed(() => ['article','projects','project','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
+const landscape = computed(() => ["projects", "project"].includes(route.meta.page));
+const solid = computed(() => ['article','login','register','account','about'].includes(route.meta.page) || overContent.value || menu.value);
 let anchor = 0,
   previousPosition = 0,
   idleTimer,
@@ -41,7 +42,7 @@ function updateHeader() {
     if (showBackTop.value) idleTimer = setTimeout(() => { showBackTop.value = false; }, 1500);
     previousPosition = position;
   }
-  const hero = document.querySelector("main .sky-hero, main .message-universe");
+  const hero = document.querySelector("main .sky-hero, main .message-universe, main .project-hero");
   overContent.value = hero
     ? hero.getBoundingClientRect().bottom <= 60
     : position > 55;
@@ -113,7 +114,7 @@ onBeforeUnmount(() => {
   <header
     ref="header" class="blog-header"
     @keydown.esc="dismissMenu"
-    :class="{ 'is-solid': solid, 'is-hidden': hidden && !menu }"
+    :class="{ 'is-landscape': landscape, 'is-solid': solid, 'is-hidden': hidden && !menu }"
   >
     <router-link class="blog-brand" :to="{ name: 'home' }"
       ><BlogIcon name="feather" :size="25" /><span>云间小记</span></router-link

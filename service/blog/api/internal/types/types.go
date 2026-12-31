@@ -80,6 +80,17 @@ type ArticleTrendRequest struct {
 	Days int64 `form:"days,optional"`
 }
 
+type BatchArticleActionRequest struct {
+	Action string             `json:"action"`
+	Items  []BatchArticleItem `json:"items"`
+}
+
+type BatchArticleItem struct {
+	ID        uint64 `json:"id"`
+	Version   uint64 `json:"version"`
+	RequestID string `json:"requestID"`
+}
+
 type CategoryStatsRequest struct {
 	Limit int64 `form:"limit,optional"`
 }
@@ -187,6 +198,15 @@ type HotArticlesRequest struct {
 
 type HotTagsRequest struct {
 	Limit int64 `form:"limit,optional"`
+}
+
+type ImportArticleItem struct {
+	RequestID string       `json:"requestID"`
+	Input     ArticleInput `json:"input"`
+}
+
+type ImportArticlesRequest struct {
+	Items []ImportArticleItem `json:"items"`
 }
 
 type LikeArticleRequest struct {

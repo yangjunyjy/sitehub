@@ -1,11 +1,12 @@
 <template>
   <AdminListPage
+    class="article-list"
     :columns="columns"
     preference-key="articles"
     title="文章管理"
     :filter-model="filters"
     :error="loadError"
-    :loading="loading"
+    :loading="loading || batchBusy"
     v-model:current-page="pagination.page"
     v-model:page-size="pagination.size"
     :total="pagination.total"
@@ -15,48 +16,44 @@
     @refresh="refresh"
     @page-change="loadList"
   >
-    <template #filters
-      ><el-form-item label="文章标题"
-        ><el-input
-          v-model="filters.title"
-          placeholder="请输入文章标题"
-          aria-label="文章标题搜索"
-          clearable /></el-form-item
-      ><el-form-item label="文章分类"
-        ><el-select v-model="filters.categoryId" placeholder="全部分类" clearable
-          ><el-option
-            v-for="item in categories"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id" /></el-select></el-form-item
-      ></template>
-    <template #advanced>
-      <el-form-item label="文章标签"
-        ><el-select v-model="filters.tagId" placeholder="全部标签" clearable
-          ><el-option
-            v-for="item in tags"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id" /></el-select></el-form-item></template
-    ><template #actions>
-      <el-button type="primary" plain :icon="Plus" v-if="can('create')" @click="create"
-        >新建文章</el-button
-      >
-      <el-button
-        :icon="Download"
-        :loading="exporting"
-        :disabled="!selected.length || !!loadError"
-        @click="exportSelected"
-        >导出所选{{ selected.length ? ` (${selected.length})` : '' }}</el-button
-      ></template
-    >
-
+    <template #filters>
+      <el-form-item label="标题">
+        <el-input v-model="filters.title" :prefix-icon="Search" placeholder="搜索文章标题" aria-label="文章标题搜索" clearable />
+      </el-form-item>
+      <el-form-item label="分类">
+        <el-select v-model="filters.categoryId" placeholder="全部分类" filterable clearable>
+          <el-option v-for="item in categories" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="标签">
+        <el-select v-model="filters.tagId" placeholder="全部标签" filterable clearable>
+          <el-option v-for="item in tags" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+      </el-form-item>
+    </template>
+    <template #actions>
+      <el-button type="primary" :icon="Plus" v-if="!inTrash && can('create')" @click="create">新建文章</el-button>
+      <el-button v-if="!inTrash && can('create')" :icon="Upload" @click="importOpen = true">批量导入 ZIP</el-button>
+      <el-button :icon="Download" :loading="exporting" :disabled="!canBatch" @click="exportSelected">
+        导出所选{{ selected.length ? ` (${selected.length})` : '' }}
+      </el-button>
+      <template v-if="can('delete')">
+        <el-button v-if="!inTrash" type="danger" plain :icon="Delete" :disabled="!canBatch"
+          @click="batch('delete')">批量删除</el-button>
+        <template v-else>
+          <el-button :icon="RefreshLeft" :disabled="!canBatch" @click="batch('restore')">批量恢复</el-button>
+          <el-button type="danger" plain :icon="Delete" :disabled="!canBatch" @click="batch('purge')">彻底删除</el-button>
+          <el-button type="danger" text :disabled="blocked" @click="batch('purge', null)">清空回收站</el-button>
+        </template>
+      </template>
+    </template>
     <template #tabs
       ><div class="article-status-tabs" role="tablist" aria-label="文章发布状态">
         <button
           v-for="tab in statuses"
           :key="tab.value"
           role="tab"
+          :disabled="batchBusy"
           :aria-selected="filters.status === tab.value"
           :class="{ active: filters.status === tab.value }"
           @click="changeStatus(tab.value)"
@@ -65,10 +62,11 @@
         </button>
       </div></template
     >
-    <template #notice v-if="optionsError"
-      >{{ optionsError
-      }}<el-button link type="primary" @click="loadOptions">重试</el-button></template
-    >
+    <template #notice v-if="optionsError || batchBusy || inTrash">
+      <span v-if="batchBusy" role="status">{{ batchProgress }}</span>
+      <span v-else-if="inTrash">回收站中的文章可恢复为草稿。彻底删除会同时移除历史版本、评论与专栏关联。</span>
+      <span v-if="optionsError">{{ optionsError }}<el-button link type="primary" @click="loadOptions">重试</el-button></span>
+    </template>
     <template #default="{ tableHeight, tableProps }"
       ><AdminDataTable
         v-bind="tableProps"
@@ -115,7 +113,7 @@
           </div></template
         >
         <template #status="{ row }"
-          ><span class="article-state" :class="`status-${row.status}`"
+          ><span class="article-state" :class="row.deleted_at ? 'trashed' : `status-${row.status}`"
             ><i />{{ row.deleted_at ? '回收站' : statusLabel(row.status) }}</span
           ></template
         >
@@ -134,7 +132,7 @@
             @change="(value) => toggleTop(row, value)"
         /></template>
         <template #actions="{ row }"
-          ><AdminRowActions
+          ><AdminRowActions :inert="batchBusy || undefined"
             ><AdminRowAction
               v-if="can('update') || can('select') || can('list')"
               :action="can('update') ? 'edit' : 'view'"
@@ -150,9 +148,27 @@
               v-if="can('delete') && row.deleted_at"
               action="restore"
               :disabled="busy.has(row.id)"
-              @click="restore(row)" /></AdminRowActions
+              @click="restore(row)" />
+            <AdminRowAction
+              v-if="can('delete') && row.deleted_at"
+              action="delete"
+              label="彻底删除"
+              :disabled="blocked || busy.has(row.id)"
+              @click="batch('purge', [row])" />
+          </AdminRowActions
         ></template> </AdminDataTable
     ></template>
+    <template #dialogs>
+      <ArticleBatchImport
+        v-if="importOpen && can('create')"
+        :categories="categories"
+        :tags="tags"
+        can-view-drafts
+        @close="importOpen = false"
+        @imported="loadList"
+        @drafts="viewDrafts"
+      />
+    </template>
   </AdminListPage>
 </template>
 <script setup>
@@ -162,11 +178,13 @@ import AdminListPage from '@/components/admin/AdminListPage.vue'
 import AdminDataTable from '@/components/admin/AdminDataTable.vue'
 import { columns } from './columns'
 
-import { ref, reactive, onMounted, onActivated, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { computed, ref, reactive, onMounted, onActivated, watch, defineAsyncComponent } from 'vue'
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Download, Search, Refresh, RefreshLeft, Document } from '@element-plus/icons-vue'
-import { getArticleList, getArticleDetail, deleteArticle, toggleArticleTop } from '@/api/article'
+import { Plus, Download, Upload, Document, Search, Delete, RefreshLeft } from '@element-plus/icons-vue'
+import { getArticleList, getArticleDetail, deleteArticle, toggleArticleTop, batchArticleAction } from '@/api/article'
+import { useWorkspaceStore } from '@/store/workspace'
+import { collectTrash, runArticleBatch } from '@/utils/article-batch'
 import { useRbacStore } from '@/store/rbac'
 import { getArticleOptions, articleAction } from '@/api/article'
 import { createUUID } from '@/utils/uuid'
@@ -179,6 +197,11 @@ import {
   saveBlob,
 } from '@/utils/articles'
 defineOptions({ name: 'ArticleList' })
+const ArticleBatchImport = defineAsyncComponent(() => import('./components/ArticleBatchImport.vue'))
+const importOpen = ref(false)
+const workspace = useWorkspaceStore()
+const batchBusy = ref(false)
+const batchProgress = ref('')
 const rbac = useRbacStore()
 const can = (action) => rbac.hasPermission(`blog:article:${action}`)
 const router = useRouter(),
@@ -202,11 +225,15 @@ const statuses = [
 ]
 const filters = reactive({
   title: String(route.query.keyword || ''),
-  status: ['0', '1', '2'].includes(route.query.status) ? route.query.status : '',
+  status: ['0', '1', '2', 'trash'].includes(route.query.status) ? route.query.status : '',
   categoryId: '',
   tagId: '',
 })
 const appliedFilters = reactive({ ...filters })
+const inTrash = computed(() => appliedFilters.status === 'trash')
+const blocked = computed(() => loading.value || exporting.value || !!loadError.value || batchBusy.value || busy.size > 0)
+const canBatch = computed(() => selected.value.length > 0 && !blocked.value)
+onBeforeRouteLeave(to => !batchBusy.value || to.path === '/login')
 const pagination = reactive({ page: 1, size: 10, total: 0 })
 let requestID = 0,
   mounted = false
@@ -229,6 +256,11 @@ async function loadList() {
     articles.value = (Array.isArray(result.data?.items) ? result.data.items : [])
       .filter(Boolean)
       .map(normalizeArticle)
+    for (const view of workspace.views) {
+      if (!view.articleId) continue
+      const article = articles.value.find(row => String(row.id) === String(view.articleId))
+      if (article) workspace.setTitle(view.path, article.title)
+    }
     pagination.total = Number(result.data?.total || 0)
     tableRef.value?.clearSelection()
   } catch (error) {
@@ -264,6 +296,10 @@ function reset() {
   Object.assign(filters, { title: '', status: '', categoryId: '', tagId: '' })
   search()
 }
+function viewDrafts() {
+  Object.assign(filters, { title: '', status: '0', categoryId: '', tagId: '' })
+  search()
+}
 function refresh() {
   loadOptions()
   loadList()
@@ -281,6 +317,61 @@ async function toggleTop(row, value) {
     ElMessage.error(articleError(error))
   } finally {
     busy.delete(row.id)
+  }
+}
+async function batch(action, selection = selected.value) {
+  if (blocked.value || !can('delete')) return
+  const clear = selection === null
+  const title = clear ? '清空回收站' : { delete: '批量移入回收站', restore: '恢复为草稿', purge: '彻底删除' }[action]
+  batchBusy.value = true
+  batchProgress.value = clear ? '正在核对回收站全部文章…' : '等待确认…'
+  let submitted = false
+  try {
+    const rows = clear
+      ? await collectTrash(async (params) => (await getArticleList(params, { silentError: true })).data)
+      : [...selection]
+    if (!rows.length) return ElMessage.info(clear ? '回收站已经为空' : '请先选择文章')
+    const subject = clear ? `整个回收站的 ${rows.length} 篇文章（包括筛选范围外的文章）`
+      : rows.length === 1 ? `“${rows[0].title}”` : `选中的 ${rows.length} 篇文章`
+    const message = {
+      delete: `确认将${subject}移入回收站？已发布的文章将下架，可从回收站恢复为草稿。`,
+      restore: `确认将${subject}恢复为草稿？`,
+      purge: `将永久删除${subject}及其历史版本、评论和专栏关联，无法恢复。`,
+    }[action]
+    const options = {
+      type: 'warning', confirmButtonText: title, cancelButtonText: '取消',
+      confirmButtonClass: action === 'restore' ? '' : 'el-button--danger',
+    }
+    if (clear) {
+      await ElMessageBox.prompt(message + '请输入“清空”确认。', title, {
+        ...options, inputPattern: /^清空$/, inputErrorMessage: '请输入“清空”', inputPlaceholder: '清空',
+      })
+    } else await ElMessageBox.confirm(message, title, options)
+    submitted = true
+    const { succeeded, failed } = await runArticleBatch(rows, async (group, offset) => {
+      batchProgress.value = `${title} · ${offset} / ${rows.length}`
+      return (await batchArticleAction(action, group)).data.items
+    })
+    if (action === 'purge') {
+      const ids = new Set(succeeded.map(row => String(row.id)))
+      for (const view of workspace.views) {
+        if (view.articleId && ids.has(String(view.articleId))) workspace.remove(view.path)
+      }
+    }
+    if (failed.length) {
+      const lines = failed.slice(0, 5).map(({ row, message }) => `《${row.title}》${message}`)
+      await ElMessageBox.alert(lines.join('。'), `已处理 ${succeeded.length} 篇，失败 ${failed.length} 篇`, {
+        type: 'warning', confirmButtonText: '知道了',
+      })
+    } else ElMessage.success(`${title}成功，共 ${succeeded.length} 篇`)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(articleError(e))
+  } finally {
+    if (submitted) {
+      pagination.page = 1
+      await loadList()
+    }
+    batchBusy.value = false
   }
 }
 async function remove(row) {
@@ -366,7 +457,7 @@ watch(
   () => {
     if (route.meta.componentPath !== 'blog/articles/index') return
     filters.title = String(route.query.keyword || '')
-    filters.status = ['0', '1', '2'].includes(route.query.status) ? route.query.status : ''
+    filters.status = ['0', '1', '2', 'trash'].includes(route.query.status) ? route.query.status : ''
     search()
   },
 )

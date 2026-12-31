@@ -19,7 +19,9 @@ type ArticleService interface {
 	BrowseEditor(blogdomain.ArticleActor, blogdomain.ArticleListQuery) (blogdomain.ArticlePage, error)
 	EditorOptions(blogdomain.ArticleActor) (blogdomain.ArticleOptions, error)
 	SaveDraft(blogdomain.ArticleActor, blogdomain.SaveArticle) (blogdomain.ArticleView, error)
+	ImportArticles(context.Context, blogdomain.ArticleActor, []blogdomain.ImportArticleItem) (blogdomain.ImportArticlesResult, error)
 	ActOnArticle(blogdomain.ArticleActor, blogdomain.ArticleAction) (blogdomain.ArticleView, error)
+	BatchArticleAction(context.Context, blogdomain.ArticleActor, string, []blogdomain.ArticleAction) (blogdomain.BatchArticleResult, error)
 	History(blogdomain.ArticleActor, uint64) ([]blogdomain.ArticleHistory, error)
 	RevisionDetail(blogdomain.ArticleActor, uint64, uint64) (blogdomain.ArticleView, error)
 

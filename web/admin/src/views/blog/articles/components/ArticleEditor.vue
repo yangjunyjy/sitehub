@@ -50,9 +50,15 @@
             />
             <template #dropdown
               ><el-dropdown-menu>
-                <el-dropdown-item command="import" :icon="Upload" :disabled="!editable"
-                  >导入 Markdown</el-dropdown-item
+                <el-dropdown-item command="import" :icon="Upload" :disabled="saving || (article.id ? !can('create') : !editable)"
+                  >{{ article.id ? '导入 Markdown 为新文章' : '导入 Markdown' }}</el-dropdown-item
                 >
+                <el-dropdown-item v-if="article.id && can('create')" command="new" :icon="Plus" :disabled="saving">
+                  新建文章
+                </el-dropdown-item>
+                <el-dropdown-item v-if="can('create')" command="importZip" :icon="FolderOpened" :disabled="saving">
+                  批量导入 ZIP
+                </el-dropdown-item>
                 <el-dropdown-item command="export" :icon="Download">导出 Markdown</el-dropdown-item>
                 <el-dropdown-item command="history" :icon="Clock" :disabled="!article.id" divided
                   >历史版本与操作记录</el-dropdown-item
@@ -77,6 +83,12 @@
         </div>
       </div>
     </header>
+    <ArticleBatchImport
+      v-if="importOpen && can('create')"
+      :categories="options.categories"
+      :tags="options.tags"
+      @close="closeImport"
+    />
     <input ref="fileInput" type="file" accept=".md,.markdown" hidden @change="importMarkdown" />
     <input ref="assetInput" type="file" :accept="assetAccept" hidden @change="chooseAsset" />
     <div v-if="loadState === 'loading'" class="studio-empty">
@@ -99,12 +111,13 @@
           ><el-button v-if="conflict" @click="compareLatest">查看服务器版本</el-button
           ><el-button v-else @click="save(false)">重试保存</el-button></el-alert
         >
-        <el-alert
-          v-if="article.status === 1"
-          title="你正在编辑草稿。保存不会改变线上文章，点击“更新线上版本”后才会公开。"
-          type="info"
-          :closable="false"
-        />
+        <div v-if="article.status === 1 && !article.deleted_at" class="published-notice">
+          <span><el-icon><CircleCheck /></el-icon>已发布，后续修改在更新线上版本后生效。</span>
+          <div v-if="can('create')">
+            <el-button link type="primary" :disabled="busy || saving" :icon="Plus" @click="startNew">新建文章</el-button>
+            <el-button link type="primary" :disabled="busy || saving" :icon="Upload" @click="fileInput.click()">导入为新文章</el-button>
+          </div>
+        </div>
         <el-alert
           v-if="article.status === 2"
           :title="`计划于 ${formatTime(article.scheduled_at)} 发布已安排的版本；之后保存的修改不会自动替换该版本。`"
@@ -437,11 +450,12 @@
   </main>
 </template>
 <script setup>
-import { computed, ref, reactive, watch, onBeforeUnmount, onMounted } from 'vue'
+import { computed, ref, reactive, watch, onBeforeUnmount, onMounted, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   CircleCheck,
+  Plus,
   Loading,
   Warning,
   View,
@@ -462,6 +476,7 @@ import MarkdownContent from '@/components/content/MarkdownContent.vue'
 import MarkdownEditor from '@/components/content/MarkdownEditor.vue'
 import { initRequestInterceptors } from '@/utils/request'
 import { useRbacStore } from '@/store/rbac'
+import { useWorkspaceStore } from '@/store/workspace'
 import {
   getArticleDetail,
   getArticleOptions,
@@ -483,10 +498,13 @@ import {
 import { articleError, articleFilename, saveBlob } from '@/utils/articles'
 import 'highlight.js/styles/github.css'
 defineOptions({ name: 'ArticleEditor', workspaceKey: 'article-studio' })
+const ArticleBatchImport = defineAsyncComponent(() => import('./ArticleBatchImport.vue'))
+const importOpen = ref(false)
 const router = useRouter(),
   route = useRoute(),
   rbac = useRbacStore()
 const can = (action) => rbac.hasPermission(`blog:article:${action}`)
+const workspace = useWorkspaceStore()
 const currentUserName = computed(
   () => rbac.currentUser?.nickname || rbac.currentUser?.username || '编辑',
 )
@@ -506,6 +524,14 @@ const empty = () => ({
 const article = reactive(empty()),
   options = reactive({ categories: [], tags: [] })
 defineExpose({ workspaceId: computed(() => article.id) })
+watch(
+  () => [route.path, article.id, article.title],
+  () => {
+    if (article.id && String(route.params.id) === String(article.id) && !studioHeader.value?.closest('[inert]'))
+      workspace.setTitle(route, article.title)
+  },
+  { flush: 'post' },
+)
 const loadState = ref('loading'),
   loadError = ref(''),
   optionsError = ref(''),
@@ -569,8 +595,16 @@ const saveState = computed(() => {
 const saveShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ S' : 'Ctrl S'
 function handleMoreCommand(command) {
   if (command === 'import') fileInput.value?.click()
-  else if (command === 'export') downloadLocal()
+  else if (command === 'new') startNew()
+  else if (command === 'importZip' && can('create') && !saving.value) {
+    clearTimeout(timer)
+    importOpen.value = true
+  } else if (command === 'export') downloadLocal()
   else if (command === 'history') openHistory()
+}
+function closeImport() {
+  importOpen.value = false
+  scheduleSave()
 }
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const assetAccept = computed(() =>
@@ -700,7 +734,7 @@ async function load() {
 }
 function scheduleSave() {
   clearTimeout(timer)
-  if (dirty.value && !saveError.value && !busy.value && !leaving)
+  if (dirty.value && !saveError.value && !busy.value && !leaving && !importOpen.value)
     timer = setTimeout(() => save(true), 2500)
 }
 
@@ -843,23 +877,48 @@ async function act(action, extra = {}) {
     busy.value = false
   }
 }
+async function startNew() {
+  if (!can('create') || busy.value || saving.value) return
+  if (route.params.id) return router.push(router.page('blog/articles/create/index'))
+  if (await leave()) await load()
+}
+let pendingImport
 async function importMarkdown(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
-  if (!file || !editable.value) return
+  if (!file || busy.value || saving.value || (article.id ? !can('create') : !editable.value)) return
+  busy.value = true
+  clearTimeout(timer)
   try {
     validateMarkdownFile(file)
     const source = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
     if (Array.from(source).length > MAX_ARTICLE_LENGTH || source.includes('\0'))
       throw new Error('正文过长或文件不是有效的文本')
+    if (!source.trim()) throw new Error('Markdown 文件缺少正文')
+    if (article.id) {
+      // A file opened from a saved article always creates a distinct draft.
+      const title = file.name.replace(/\.(md|markdown)$/i, '')
+      if (pendingImport?.content !== source || pendingImport.title !== title)
+        pendingImport = { request_id: newRequestID(), title, content: source, content_format: 'markdown' }
+      const { data } = await createArticle(pendingImport)
+      pendingImport = null
+      ElMessage.success('已导入为新草稿，原文章保持不变')
+      const destination = router.page('blog/articles/editor/index', { params: { id: data.id } })
+      busy.value = false
+      if (can('update') && destination.name !== 'Forbidden') await router.push(destination)
+      return
+    }
     if (article.content.trim())
-      await ElMessageBox.confirm('导入会替换当前正文；可先保存或下载当前稿。', '导入 Markdown')
+      await ElMessageBox.confirm('这份新稿已有正文，确认用文件内容替换吗？', '导入 Markdown')
     article.content = source
     if (!article.title) article.title = file.name.replace(/\.(md|markdown)$/i, '')
     editorKey.value++
     ElMessage.success('Markdown 已导入，请检查后保存')
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '导入失败')
+  } finally {
+    busy.value = false
+    if (!disposed && !studioHeader.value?.closest('[inert]')) scheduleSave()
   }
 }
 function downloadLocal() {
@@ -1023,6 +1082,10 @@ function beforeUnload(event) {
 }
 function keydown(event) {
   if (studioHeader.value?.closest('[inert]')) return
+  if (importOpen.value) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault()
+    return
+  }
   if (
     event.key === 'Escape' &&
     immersive.value &&

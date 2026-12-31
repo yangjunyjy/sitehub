@@ -1,0 +1,58 @@
+.project-journal {
+  --journal-paper: #f7f6f1;
+  --journal-ink: #213238;
+  --journal-muted: #596869;
+  --journal-accent: #995030;
+  --journal-rule: #e5e4dd;
+  --journal-shadow: 0 10px 35px #2737290a, 0 2px 6px #3e4a3b04;
+  --journal-radius: 16px;
+  --journal-overlap: 32px;
+  min-height: 85vh;
+  padding-bottom: 80px;
+  color: var(--journal-ink);
+  background: var(--journal-paper);
+  overflow-wrap: anywhere;
+  .project-shell {
+    width: min(1140px, 100% - clamp(32px, 9vw, 100px));
+    margin-inline: auto;
+  }
+  .project-hero {
+    position: relative;
+    isolation: isolate;
+    color: #fffdf6;
+    background: #374b4c;
+    &::before, .landscape {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: -2;
+      pointer-events: none;
+    }
+    &::before {
+      content: "";
+      z-index: -1;
+      background:
+        linear-gradient(180deg, #11212e70, transparent 26%, transparent 70%, #13211d55),
+        linear-gradient(95deg, #152420bd, #15242075 33%, transparent 76%);
+    }
+    :focus-visible { outline-color: #ffe6ba; }
+  }
+  .journal-panel {
+    background: #fffefb;
+    border: 1px solid var(--journal-rule);
+    border-radius: var(--journal-radius);
+    box-shadow: var(--journal-shadow);
+  }
+}
+@media (max-width: 700px) {
+  .project-journal {
+    --journal-radius: 13px;
+    --journal-overlap: 24px;
+    padding-bottom: 54px;
+    .project-hero::before {
+      background: linear-gradient(#15263394, #14262650 28%, #122021a6 92%);
+    }
+  }
+}

@@ -32,6 +32,11 @@
     transform: translateY(calc(-100% - 8px));
     pointer-events: none;
   }
+  &.is-landscape:not(.is-solid) {
+    background: linear-gradient(#17222880, #1722281a);
+    backdrop-filter: none;
+    text-shadow: 0 1px 6px #101a22b3;
+  }
   &.is-solid {
     --menu-surface: linear-gradient(145deg, #fffdf9fa, #f0ecf5fa);
     --menu-ink: #423d52;

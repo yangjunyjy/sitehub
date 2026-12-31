@@ -8,14 +8,16 @@ import { projectList } from "@/api/projects";
 import { projectFilters, projectStatuses } from "@/utils/project";
 import { usePageMeta } from "@/composables/usePageMeta";
 import ProjectEntry from "./components/ProjectEntry.vue";
+import ridges from "@/assets/projects/ridges.webp";
+import "./journal.scss";
 
 const route = useRoute();
 const router = useRouter();
 const search = ref("");
 const searchInput = ref(null);
 const filtersOpen = ref(false);
-const grid = ref(false);
-try { grid.value = localStorage.getItem("sitehub:project-view") === "grid"; } catch {}
+const grid = ref(true);
+try { grid.value = localStorage.getItem("sitehub:project-view") !== "list"; } catch {}
 const pageSize = 10;
 const result = ref({ items: [], categories: [], tags: [], total: 0 });
 const loading = ref(true);
@@ -36,7 +38,10 @@ const featured = computed(() => {
   return !active.value && filters.value.page === 1 && first?.featured ? first : null;
 });
 const entries = computed(() => featured.value ? result.value.items.slice(1) : result.value.items);
-usePageMeta(() => ({ title: "项目专栏", summary: "按项目浏览开发手记，沿着阶段目录连续阅读。" }));
+usePageMeta(() => ({
+  title: "项目专栏", summary: "从立项到上线，按阶段阅读项目开发手记。",
+  image: new URL(ridges, window.location.origin).href,
+}));
 
 let controller, searchTimer;
 function navigate(changes, replace = false) {
@@ -104,13 +109,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="projects">
-    <div class="shell">
-      <header>
-        <div>
-          <h1>项目专栏</h1>
-          <p>按项目浏览开发手记，沿着阶段目录连续阅读。</p>
+  <section class="project-journal projects">
+    <header class="project-hero">
+      <img class="landscape" :src="ridges" fetchpriority="high" alt="" />
+      <div class="project-shell">
+        <div class="masthead" aria-hidden="true">
+          <svg width="49" height="23" viewBox="0 0 49 23" fill="none" stroke="currentColor" stroke-linejoin="round">
+            <path d="M1 20 14 9l6 4 9-11 18 18H1ZM14 20l6-7m4-5 5 3 4-5" />
+            <circle cx="8" cy="5" r="3" fill="currentColor" stroke="none" />
+          </svg>
+          Project Journals
         </div>
+        <h1>项目专栏</h1>
+        <p>从立项到上线，按阶段阅读项目开发手记。</p>
         <form role="search" @submit.prevent="submitSearch">
           <BlogIcon name="search" :size="18" />
           <input ref="searchInput" v-model="search" maxlength="200" placeholder="搜索专栏或技术标签" aria-label="搜索专栏" />
@@ -119,9 +130,10 @@ onBeforeUnmount(() => {
           </button>
           <kbd v-else>/</kbd>
         </form>
-      </header>
-
-      <div class="toolbar">
+      </div>
+    </header>
+    <div class="project-shell">
+      <div class="toolbar journal-panel">
         <nav aria-label="专栏分类">
           <button
             v-for="{ name, count } in categories" :key="name"
@@ -183,7 +195,8 @@ onBeforeUnmount(() => {
         <ContentState v-if="loading || error" :loading="loading" :error="error" @retry="load" />
         <template v-else-if="result.items.length">
           <div v-if="entries.length" :class="grid ? 'grid' : 'list'">
-            <ProjectEntry v-for="item in entries" :key="item.slug" :project="item" :mode="grid ? 'card' : 'row'" />
+            <ProjectEntry v-for="(item, index) in entries" :key="item.slug" :project="item"
+              :position="index + (featured ? 1 : 0)" :mode="grid ? 'card' : 'row'" />
           </div>
           <BlogPagination v-if="pages > 1" label="专栏分页" :page="filters.page" :pages="pages" @change="changePage" />
         </template>
@@ -197,26 +210,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
-.projects {
-  min-height: 85vh;
-  padding: clamp(95px, 9vw, 130px) 0 76px;
-  color: var(--journal-ink);
-  background: var(--journal-paper);
-}
-.shell { width: min(1110px, 100% - clamp(36px, 10vw, 100px)); margin: auto; }
-header, form, .toolbar, nav, #filters, button, .result-heading, .switch {
+.masthead, form, .toolbar, nav, #filters, button, .result-heading, .switch {
   display: flex;
   align-items: center;
 }
-header {
-  justify-content: space-between;
-  align-items: end;
-  gap: 22px;
-  margin-bottom: 24px;
+.landscape { object-position: 68% 12%; }
+.project-hero { padding: clamp(106px, 8.3vw, 138px) 0 86px; }
+.masthead {
+  gap: 13px;
+  text-transform: uppercase;
+  font: 600 12px/1.4 Georgia, serif;
+  letter-spacing: 3px;
+  color: #ffe3b6;
 }
-h1, h2 { margin: 0; font: 650 clamp(34px, 4vw, 44px)/1.25 var(--journal-serif); }
-h2 { font-size: 23px; }
-p { margin: 8px 0 0; font-size: 15px; color: var(--journal-muted); }
+h1, h2 { margin: 12px 0 0; font: 650 clamp(38px, 4vw, 58px)/1.3 var(--journal-serif); letter-spacing: .1em; }
+h2 { font-size: 25px; margin: 0; letter-spacing: .03em; }
+p { margin: 10px 0 26px; font-size: 16px; letter-spacing: .05em; }
 button, select, input {
   color: inherit;
   border: 0;
@@ -226,19 +235,26 @@ button, select, input {
 button { min-height: 34px; justify-content: center; }
 button:hover, button[aria-pressed=true], select:hover, .reset { color: var(--journal-accent); }
 form {
-  width: min(100%, 310px);
-  border: 1px solid var(--journal-rule);
+  width: min(100%, 360px);
+  border: 1px solid #fffc;
   color: var(--journal-muted);
-  background: #fffefb;
-  padding: 0 14px;
+  background: #fffefbf5;
+  padding: 0 16px;
   gap: 10px;
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 14px;
-  &:focus-within { border-color: var(--journal-accent); }
+  &:focus-within { outline: 3px solid #ffe3b6a6; }
 }
 input { min-width: 0; flex: 1; height: 44px; outline: 0; color: var(--journal-ink); }
 kbd { border: 1px solid var(--journal-rule); border-radius: 4px; padding-inline: 6px; font: 13px/1.6 var(--font-sans); }
-.toolbar { gap: 24px; justify-content: space-between; border-bottom: 1px solid var(--journal-rule); color: var(--journal-muted); }
+.toolbar {
+  position: relative;
+  gap: 24px;
+  justify-content: space-between;
+  margin-top: calc(-1 * var(--journal-overlap));
+  padding-inline: clamp(16px, 2.5vw, 32px);
+  color: var(--journal-muted);
+}
 nav {
   gap: clamp(18px, 2.5vw, 36px);
   overflow-x: auto;
@@ -247,7 +263,7 @@ nav {
   button {
     flex: none;
     gap: 6px;
-    padding: 16px 0;
+    padding: 19px 0;
     border-bottom: 2px solid transparent;
     &:focus-visible { outline-offset: -2px; }
     &[aria-pressed=true] { border-color: currentColor; font-weight: 600; }
@@ -267,18 +283,22 @@ select { width: 100%; max-width: 118px; appearance: none; padding: 9px 20px 9px 
 .category-select { display: none; color: var(--journal-accent); font-size: 14px; }
 .result-heading {
   gap: 16px;
-  padding-top: 18px;
+  padding-top: 26px;
   color: var(--journal-muted);
   font-size: 14px;
-  &.after-feature { padding: 34px 0 10px; border-bottom: 1px solid var(--journal-rule); color: var(--journal-ink); }
+  &.after-feature { padding-top: 36px; color: var(--journal-ink); }
 }
 .switch {
   gap: 2px;
   margin-left: auto;
-  button { width: 34px; border-radius: 4px; }
+  button { width: 34px; border-radius: 8px; }
   button[aria-pressed=true] { background: var(--journal-wash); }
 }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-block: 20px; }
+.list, .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-block: 18px 28px; }
+.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 1020px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+}
 @media (max-width: 860px) {
   .toolbar { flex-wrap: wrap; gap: 0 12px; }
   nav { flex: 1; }
@@ -293,18 +313,20 @@ select { width: 100%; max-width: 118px; appearance: none; padding: 9px 20px 9px 
     padding-block: 5px;
     &.open { display: flex; }
   }
-  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
-  header { flex-direction: column; align-items: start; margin-bottom: 12px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .project-hero { padding: 96px 0 64px; }
+  .masthead { font-size: 10px; letter-spacing: 2px; }
   form { width: 100%; }
   input { font-size: 16px; }
   kbd { display: none; }
-  p { font-size: 14px; }
+  p { font-size: 14px; letter-spacing: 0; margin-bottom: 20px; }
   nav { display: none; }
   .category-select { display: flex; }
-  .category-select select { max-width: 48vw; min-height: 46px; }
-  #filters { font-size: 13px; }
+  .category-select select { max-width: 48vw; min-height: 50px; }
+  #filters { font-size: 13px; gap: 6px; }
+  #filters label, #filters select { min-width: 0; }
   .switch button { width: 40px; height: 40px; }
 }
 </style>

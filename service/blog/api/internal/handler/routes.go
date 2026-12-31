@@ -14,6 +14,7 @@ import (
 	editor "sitehub/service/blog/api/internal/handler/editor"
 	files "sitehub/service/blog/api/internal/handler/files"
 	health "sitehub/service/blog/api/internal/handler/health"
+	imports "sitehub/service/blog/api/internal/handler/imports"
 	projects "sitehub/service/blog/api/internal/handler/projects"
 	reader "sitehub/service/blog/api/internal/handler/reader"
 	review "sitehub/service/blog/api/internal/handler/review"
@@ -161,6 +162,11 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: editor.ApplyArticleActionHandler(serverCtx),
 			},
 			{
+				Method:  http.MethodPost,
+				Path:    "/articles/batch-action",
+				Handler: editor.BatchArticleActionHandler(serverCtx),
+			},
+			{
 				Method:  http.MethodGet,
 				Path:    "/articles/detail",
 				Handler: editor.EditorArticleHandler(serverCtx),
@@ -230,6 +236,19 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: health.HealthHandler(serverCtx),
 			},
 		},
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodPost,
+				Path:    "/articles/import",
+				Handler: imports.ImportArticlesHandler(serverCtx),
+			},
+		},
+		rest.WithPrefix("/v1/blog/admin"),
+		rest.WithTimeout(120000*time.Millisecond),
+		rest.WithMaxBytes(8388608),
 	)
 
 	server.AddRoutes(

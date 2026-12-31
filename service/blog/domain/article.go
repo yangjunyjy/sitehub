@@ -37,6 +37,33 @@ type SaveArticle struct {
 	RequestID string
 	Input     ArticleInput
 }
+
+const MaxArticleImports = 100
+
+type ImportArticleItem struct {
+	RequestID string       `json:"requestID"`
+	Input     ArticleInput `json:"input"`
+}
+
+type ImportArticleResult struct {
+	RequestID string `json:"requestID"`
+	ID        uint64 `json:"id"`
+	Message   string `json:"message"`
+}
+
+type ImportArticlesResult struct {
+	Items []ImportArticleResult `json:"items"`
+}
+
+type BatchArticleResultItem struct {
+	ID      uint64 `json:"id"`
+	Message string `json:"message"`
+}
+
+type BatchArticleResult struct {
+	Items []BatchArticleResultItem `json:"items"`
+}
+
 type ArticleAction struct {
 	ID          uint64
 	Version     uint64

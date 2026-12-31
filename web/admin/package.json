@@ -17,6 +17,7 @@
     "test:documents": "node --test tests/documents.test.js",
     "test:filters-browser": "node tests/filters-browser.mjs",
     "test:editor-browser": "node tests/editor-browser.mjs",
+    "test:article-batch-browser": "node tests/article-batch-browser.mjs",
     "test:projects-browser": "node tests/projects-browser.mjs",
     "test:articles": "node --test tests/articles.test.js tests/uuid.test.js",
     "predev": "node scripts/editor-assets.mjs",

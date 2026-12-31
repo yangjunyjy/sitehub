@@ -8,6 +8,23 @@
   background: #f5f7fa;
   color: #24324a;
 }
+.published-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #edf7f4;
+  font-size: 13px;
+  color: #236651;
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
 .studio-header {
   position: sticky;
   top: 0;
@@ -340,7 +357,7 @@
   margin: 0 auto;
   padding: 0 24px;
 }
-.studio-notices:has(.el-alert) {
+.studio-notices:has(.el-alert, .published-notice) {
   padding-top: 20px;
 }
 .studio-notices :deep(.el-alert) {

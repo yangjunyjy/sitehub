@@ -12,29 +12,37 @@
     <div ref="viewport" class="tags-viewport" @scroll="measure" @wheel="onWheel">
       <div ref="list" class="tags-list">
         <div
-          v-for="tag in workspace.views"
+          v-for="tag in tabs"
           :key="tag.path"
           class="tag-item"
-          :class="{ active: tag.path === activePath }"
+          :class="{ active: tag.path === activePath, affix: tag.affix }"
           :data-tab-path="tag.path"
           @contextmenu.prevent="openMenu($event, tag)"
           @keydown="tabKeydown($event, tag)"
+          @auxclick.middle.prevent="!tag.affix && perform('close', tag.path)"
         >
           <button
             type="button"
             class="tag-link"
-            :title="tag.title"
+            :title="tag.label"
             :aria-current="tag.path === activePath ? 'page' : undefined"
             :tabindex="tag.path === activePath ? 0 : -1"
             @click="router.push(tag.fullPath)"
           >
-            {{ tag.title }}
+            <el-icon aria-hidden="true">
+              <House v-if="tag.affix" />
+              <EditPen v-else-if="tag.articleId" />
+              <Document v-else />
+            </el-icon>
+            <span class="tag-title">{{ tag.title }}</span>
+            <span v-if="tag.suffix" class="tag-id">{{ tag.suffix }}</span>
           </button>
           <button
             v-if="!tag.affix"
             type="button"
             class="tag-close"
-            :aria-label="'关闭 ' + tag.title"
+            :aria-label="'关闭 ' + tag.label"
+            :title="'关闭 ' + tag.label"
             :disabled="busy"
             @click="perform('close', tag.path)"
           >
@@ -52,9 +60,14 @@
     >
       <el-icon><ArrowRight /></el-icon>
     </button>
-    <el-dropdown trigger="click" @command="(command) => perform(command, activePath)">
+    <el-dropdown
+      class="tags-actions"
+      trigger="click"
+      placement="bottom-end"
+      @command="(command) => perform(command, activePath)"
+    >
       <button type="button" class="tags-action-btn" aria-label="页面标签操作">
-        <el-icon><Operation /></el-icon>
+        <span>页签操作</span><el-icon><ArrowDown /></el-icon>
       </button>
       <template #dropdown
         ><el-dropdown-menu>
@@ -62,6 +75,7 @@
             v-for="item in actions(activePath)"
             :key="item.command"
             :command="item.command"
+            :divided="item.command === 'close' || item.command === 'closeAll'"
             :disabled="item.disabled || busy"
             >{{ item.label }}</el-dropdown-item
           >
@@ -97,7 +111,7 @@
 <script setup>
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, isNavigationFailure } from 'vue-router'
-import { Close, Operation, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import { Close, House, Document, EditPen, ArrowDown, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { useWorkspaceStore } from '@/store/workspace'
 import { workspacePath } from '@/utils/workspace-route'
 
@@ -105,6 +119,14 @@ const route = useRoute(),
   router = useRouter(),
   workspace = useWorkspaceStore()
 const activePath = computed(() => workspacePath(route))
+const tabs = computed(() => {
+  const counts = new Map()
+  for (const { title } of workspace.views) counts.set(title, (counts.get(title) || 0) + 1)
+  return workspace.views.map((view) => {
+    const suffix = view.articleId && counts.get(view.title) > 1 ? ` #${view.articleId}` : ''
+    return { ...view, suffix, label: view.title + suffix }
+  })
+})
 const viewport = ref(),
   list = ref(),
   contextMenu = ref(),
@@ -220,7 +242,7 @@ async function openMenu(event, tag) {
   const rect = menuTrigger?.getBoundingClientRect()
   menu.value = {
     path: tag.path,
-    title: tag.title,
+    title: tag.label,
     x: event.clientX || rect?.left || 8,
     y: event.clientY || rect?.bottom || 80,
   }
@@ -281,7 +303,7 @@ function resized() {
   revealActive()
 }
 watch(
-  () => [route.fullPath, workspace.views.map((view) => view.path).join('|')],
+  [() => route.fullPath, tabs],
   () => {
     closeMenu()
     revealActive()
@@ -309,20 +331,20 @@ onBeforeUnmount(() => {
 .tags-view {
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 30px;
-  flex: 0 0 30px;
+  flex: 0 0 32px;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 14px;
   background: #fff;
-  border-bottom: 1px solid #d8dce5;
+  border-bottom: 1px solid #e5eaf3;
 }
 .tags-viewport {
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-inline: contain;
   scrollbar-width: none;
 }
 .tags-viewport::-webkit-scrollbar {
@@ -331,7 +353,7 @@ onBeforeUnmount(() => {
 .tags-list {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 100%;
   width: max-content;
 }
@@ -340,27 +362,31 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-shrink: 0;
   position: relative;
-  height: 28px;
-  color: #606266;
+  max-width: min(232px, 100cqi);
+  height: 26px;
+  color: #55657d;
+  border-radius: 6px;
   transition:
     background 0.15s,
     color 0.15s;
 }
+.tag-item:not(.active, :hover) + .tag-item:not(.active, :hover)::before {
+  position: absolute;
+  left: -2px;
+  width: 1px;
+  height: 13px;
+  background: #dfe6f0;
+  content: '';
+}
 .tag-item:hover {
-  background: #f5f7fa;
-  color: #409eff;
+  background: #f1f5fb;
+  color: #24436e;
 }
 .tag-item.active {
-  color: var(--el-color-primary-dark-2);
-}
-.tag-item.active::after {
-  position: absolute;
-  right: 6px;
-  bottom: -1px;
-  left: 6px;
-  height: 2px;
-  background: currentColor;
-  content: '';
+  color: #225dcf;
+  background: #e9f2ff;
+  box-shadow: inset 0 0 0 1px #d0e3ff;
+  font-weight: 600;
 }
 .tag-link,
 .tag-close,
@@ -373,47 +399,86 @@ onBeforeUnmount(() => {
   font: inherit;
 }
 .tag-link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  max-width: 210px;
+  gap: 6px;
+  min-width: 0;
   height: 100%;
-  padding: 0 7px;
+  padding: 0 5px 0 10px;
+  border-radius: inherit;
   white-space: nowrap;
+  font-size: 13px;
+  text-align: left;
+}
+.affix .tag-link {
+  padding-right: 10px;
+}
+.tag-link .el-icon {
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.tag-title {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12px;
-  text-align: left;
+}
+.tag-id {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .tag-close {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 24px;
+  flex: 0 0 20px;
+  height: 20px;
   padding: 0;
   margin-right: 3px;
-  border-radius: 3px;
-  font-size: 11px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .tag-item:not(.active, :hover, :focus-within) .tag-close { opacity: 0; }
+  border-radius: 5px;
+  font-size: 12px;
+  opacity: 0.74;
 }
 .tag-close:hover {
-  color: var(--el-text-color-primary);
-  background: var(--el-fill-color);
+  color: #184fbc;
+  background: #d6e6ff;
+  opacity: 1;
+}
+.tags-actions {
+  flex-shrink: 0;
+  padding-left: 8px;
+  margin-left: 8px;
+  position: relative;
+}
+.tags-actions::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 1px;
+  height: 16px;
+  background: #e4eaf3;
 }
 .tags-action-btn,
 .tags-scroll-button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  font-size: 13px;
-  color: #606266;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #526079;
   flex-shrink: 0;
 }
+.tags-scroll-button {
+  width: 26px;
+  font-size: 14px;
+}
 .tags-action-btn:hover,
-.tags-scroll-button:hover {
-  background: #f5f7fa;
+.tags-action-btn[aria-expanded='true'],
+.tags-scroll-button:hover:not(:disabled) {
+  color: #225dcf;
+  background: #eff5ff;
 }
 .tags-scroll-button:disabled {
   opacity: 0.3;
@@ -423,7 +488,7 @@ onBeforeUnmount(() => {
 .tag-close:focus-visible,
 .tags-action-btn:focus-visible,
 .tags-scroll-button:focus-visible {
-  outline: 2px solid #409eff;
+  outline: 2px solid #3972ed;
   outline-offset: -2px;
 }
 .workspace-tab-menu {
@@ -432,9 +497,9 @@ onBeforeUnmount(() => {
   width: 184px;
   padding: 6px;
   background: #fff;
-  border: 1px solid #ebeef5;
-  border-radius: 5px;
-  box-shadow: 0 6px 24px #0002;
+  border: 1px solid #e5ebf5;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #2031511a;
 }
 .workspace-tab-menu button {
   display: block;
@@ -442,7 +507,7 @@ onBeforeUnmount(() => {
   text-align: left;
   border: 0;
   padding: 9px 12px;
-  color: #606266;
+  color: #44536a;
   font-size: 13px;
   background: transparent;
   cursor: pointer;
@@ -450,8 +515,8 @@ onBeforeUnmount(() => {
 }
 .workspace-tab-menu button:hover:not(:disabled),
 .workspace-tab-menu button:focus-visible {
-  background: #ecf5ff;
-  color: #409eff;
+  background: #eff5ff;
+  color: #225dcf;
   outline: none;
 }
 .workspace-tab-menu button:disabled {
@@ -460,12 +525,29 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 720px) {
   .tags-view {
+    flex-basis: 38px;
     padding-inline: 6px;
   }
+  .tag-item {
+    max-width: min(180px, 100cqi);
+    height: 30px;
+  }
   .tag-link {
-    max-width: 150px;
-    font-size: 12px;
-    padding-inline: 10px;
+    padding: 0 3px 0 8px;
+    gap: 4px;
+  }
+  .tag-close {
+    flex-basis: 24px;
+    height: 24px;
+  }
+  .tags-actions {
+    padding-left: 3px;
+    margin-left: 3px;
+  }
+  .tags-action-btn {
+    height: 30px;
+    padding: 0 4px;
+    gap: 3px;
   }
 }
 </style>

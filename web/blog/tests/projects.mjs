@@ -33,6 +33,17 @@ export async function checkProjects({ page, origin }) {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(origin + "/projects");
   await page.getByRole("heading", { name: item.title }).waitFor();
+  const loadedImage = (selector) => page.locator(selector).evaluate(async img => {
+    await img.decode();
+    return img.currentSrc;
+  });
+  const backdrop = await loadedImage(".project-hero .landscape");
+  assert.equal(new URL(backdrop).origin, origin);
+  const fallback = await loadedImage(".feature .cover img");
+  assert.equal(new URL(fallback).origin, origin);
+  assert.notEqual(fallback, backdrop);
+  // Use a known local asset to exercise the author-supplied cover on both pages.
+  item.cover = fallback + "?author-cover";
   await page.getByRole("combobox", { name: "专栏分类" }).selectOption(item.category);
   await page.getByRole("button", { name: "筛选", exact: true }).click();
   await page.getByLabel("技术标签").selectOption("Go");
@@ -51,8 +62,14 @@ export async function checkProjects({ page, origin }) {
   await page.getByLabel("搜索专栏").fill("空");
   await page.getByText("没有找到匹配的专栏").waitFor();
   await page.getByRole("button", { name: "清空筛选" }).click();
+  await page.locator(".feature").waitFor();
+  assert.equal(await loadedImage(".feature .cover img"), item.cover);
   await page.getByRole("heading", { name: item.title }).click();
   await page.getByText("必读", { exact: true }).waitFor();
+  const detailBackdrop = await loadedImage(".project-hero .landscape");
+  assert.equal(new URL(detailBackdrop).origin, origin);
+  assert.notEqual(detailBackdrop, backdrop);
+  assert.equal(await loadedImage(".project-hero .cover"), item.cover);
   assert.equal(await page.getByRole("link", { name: /在线演示/ }).count(), 0);
   assert.equal(await page.getByRole("link", { name: /代码仓库/ }).getAttribute("href"), item.repoUrl);
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), origin + "/projects/go");

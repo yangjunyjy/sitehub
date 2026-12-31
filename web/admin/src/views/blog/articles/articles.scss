@@ -1,3 +1,83 @@
+.article-list {
+  --admin-accent: #3874e7;
+  gap: 14px;
+
+  :deep(.admin-search-card),
+  :deep(.admin-table-panel) {
+    border-radius: 10px;
+    border: 1px solid #e7ecf4;
+  }
+  :deep(.admin-search-card) {
+    padding: 16px 20px;
+  }
+  :deep(.admin-search-form) {
+    align-items: center;
+    gap: 12px 20px;
+  }
+  :deep(.admin-search-fields) {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr 1fr;
+    gap: 12px 20px;
+  }
+  :deep(.admin-search-fields .el-form-item) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  :deep(.el-form-item__label) {
+    color: #4e6078;
+    font-weight: 500;
+  }
+  :deep(.admin-search-fields .el-input__wrapper),
+  :deep(.admin-search-fields .el-select__wrapper) {
+    min-height: 36px;
+    border-radius: 7px;
+  }
+  :deep(.admin-search-actions) {
+    align-self: center;
+  }
+  :deep(.admin-search-actions .el-button),
+  :deep(.admin-table-actions .el-button) {
+    height: 34px;
+    border-radius: 7px;
+  }
+  :deep(.admin-table-toolbar) {
+    padding: 16px 0 14px;
+  }
+  :deep(.admin-table-tools) {
+    gap: 3px;
+  }
+  :deep(.admin-table-notice) {
+    line-height: 1.6;
+    color: #60718a;
+  }
+  @container admin-filters (max-width: 820px) {
+    :deep(.admin-search-form) {
+      grid-template-columns: 1fr;
+    }
+    :deep(.admin-search-fields) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    :deep(.admin-search-fields .el-form-item:first-child) {
+      grid-column: 1 / -1;
+    }
+    :deep(.admin-search-actions) {
+      grid-area: auto / 1;
+      justify-content: flex-end;
+    }
+  }
+  @container admin-filters (max-width: 450px) {
+    :deep(.admin-search-fields) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 600px) {
+    padding: 10px;
+    :deep(.admin-search-card) { padding: 14px; }
+    :deep(.admin-table-panel) { padding: 0 12px; }
+    :deep(.admin-table-actions) { gap: 8px; }
+    :deep(.admin-table-actions .el-button) { padding-inline: 10px; }
+  }
+}
 .article-status-tabs {
   display: flex;
   gap: 6px;
@@ -14,9 +94,13 @@
   cursor: pointer;
 }
 .article-status-tabs button.active {
-  background: #f5f7fa;
+  background: #edf4ff;
   color: var(--admin-accent);
   font-weight: 600;
+}
+.article-state.trashed {
+  background: #fdf1f1;
+  color: #a54343;
 }
 .article-cell {
   display: flex;

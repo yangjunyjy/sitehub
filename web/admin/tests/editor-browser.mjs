@@ -47,7 +47,10 @@ async function openEditor(totp = false) {
     if (path.endsWith('/auth/permissions')) data = { items: ['*'] }
     if (path.endsWith('/auth/totp')) data = { enabled: totp }
     if (path.endsWith('/articles/options')) data = { categories: [], tags: [] }
-    if (path.endsWith('/articles/detail')) throw new Error('First draft promotion reloaded the article')
+    if (path.endsWith('/articles/detail')) {
+      assert.equal(new URL(request.url()).searchParams.get('id'), '38', 'First draft promotion reloaded the article')
+      data = article
+    }
     if (path.endsWith('/admin/articles')) {
       await listGate.promise
       data = { items: listRows, total: listRows.length }
@@ -61,7 +64,9 @@ async function openEditor(totp = false) {
       requests.push({ ...body, token: request.headers()['x-totp-token'] })
       const index = requests.length - 1
       if (!totp && index < gates.length) await gates[index].promise
-      article = {
+      article = !body.id && article?.status === 1 ? {
+        ...body.input, id: '38', version: '1', slug: 'next', status: 0,
+      } : {
         ...article, ...body.input, id: '37', version: String(index + 1),
         slug: 'server-slug', status: body.action === 'publish' ? 1 : 0,
       }
@@ -109,6 +114,22 @@ try {
   assert.equal(requests[2].input.title, '发布版本')
   assert.equal(requests[3].action, 'publish')
   console.log('PASS slow saves preserve typing, preview and focus, then publish the latest version')
+
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '导入为新文章' }).click()
+  await (await picker).setFiles({ name: '再写一篇.md', mimeType: 'text/markdown', buffer: Buffer.from('下一篇正文') })
+  await page.waitForURL('**/draft/38')
+  await page.locator('.tags-view .tag-item.active .tag-title', { hasText: '再写一篇' }).waitFor()
+  assert.equal(requests[4].id, 0)
+  assert.equal(requests[4].version, 0)
+  assert.equal(requests[4].input.content, '下一篇正文')
+  assert.notEqual(requests[4].requestID, requests[0].requestID)
+  await page.locator('.article-studio:not([inert])').getByRole('button', { name: '更多文章操作' }).click()
+  await page.getByRole('menuitem', { name: '新建文章' }).click()
+  await page.waitForURL('**/write')
+  await page.locator('.article-studio:not([inert]) textarea[aria-label="文章标题"]').waitFor()
+  assert.equal(await page.locator('.article-studio:not([inert]) textarea[aria-label="文章标题"]').inputValue(), '')
+  console.log('PASS importing after publication creates a separate draft and a new editor starts blank')
 
   await page.goto(origin + '/articles', { waitUntil: 'domcontentloaded' })
   const ring = page.locator('.el-loading-spinner .circular').first()

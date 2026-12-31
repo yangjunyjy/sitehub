@@ -226,6 +226,26 @@ type SaveDraftRequest {
 	Input     ArticleInput `json:"input,optional"`
 }
 
+type ImportArticleItem {
+	RequestID string       `json:"requestID"`
+	Input     ArticleInput `json:"input"`
+}
+
+type ImportArticlesRequest {
+	Items []ImportArticleItem `json:"items"`
+}
+
+type BatchArticleItem {
+	ID        uint64 `json:"id"`
+	Version   uint64 `json:"version"`
+	RequestID string `json:"requestID"`
+}
+
+type BatchArticleActionRequest {
+	Action string             `json:"action"`
+	Items  []BatchArticleItem `json:"items"`
+}
+
 type ApplyArticleActionRequest {
 	ID          uint64  `json:"id,optional"`
 	Version     uint64  `json:"version,optional"`
@@ -486,11 +506,25 @@ service blog-api {
 	@handler ApplyArticleAction
 	post /articles/action (ApplyArticleActionRequest) returns (Response)
 
+	@handler BatchArticleAction
+	post /articles/batch-action (BatchArticleActionRequest) returns (Response)
+
 	@handler GetArticleHistory
 	get /articles/history (GetArticleHistoryRequest) returns (Response)
 
 	@handler ArticleRevision
 	get /articles/revision (ArticleRevisionRequest) returns (Response)
+}
+
+@server (
+	group:    imports
+	prefix:   /v1/blog/admin
+	timeout:  2m
+	maxBytes: 8388608
+)
+service blog-api {
+	@handler ImportArticles
+	post /articles/import (ImportArticlesRequest) returns (Response)
 }
 
 @server (

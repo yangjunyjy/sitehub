@@ -30,16 +30,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let sessionEpoch = 0
   let storageKey = ''
   watch(
-    views,
-    () => {
+    () => views.value.map((view) => view.fullPath),
+    (paths) => {
       if (!storageKey) return
       try {
-        sessionStorage.setItem(storageKey, JSON.stringify(views.value.map((view) => view.fullPath)))
+        sessionStorage.setItem(storageKey, JSON.stringify(paths))
       } catch {
         /* Restricted storage keeps an in-memory workspace. */
       }
     },
-    { deep: true, flush: 'sync' },
+    { flush: 'sync' },
   )
   const cachedNames = computed(() => [
     ...new Set(
@@ -54,18 +54,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const component = route.matched.at(-1)?.components?.default
     const affix = route.meta.componentPath === 'dashboard/index'
     const previous = views.value.find((view) => view.path === path || (affix && view.affix))
+    const articleId = route.meta.componentPath === 'blog/articles/editor/index' && route.params?.id
+    let defaultTitle = route.meta.title
+    if (articleId) defaultTitle += ` #${articleId}`
+    else if (route.meta.componentPath?.startsWith('product/docs/') && route.query.version)
+      defaultTitle += ` · ${route.query.version}`
     const view = {
       path,
       fullPath: route.fullPath,
-      title:
-        route.meta.componentPath?.startsWith('product/docs/') && route.query.version
-          ? `${route.meta.title} · ${route.query.version}`
-          : route.meta.title,
+      defaultTitle,
+      title: previous?.titleOverride || defaultTitle,
+      articleId,
       componentName: component?.name || component?.__name,
       affix,
     }
     if (previous) Object.assign(previous, view)
     else views.value.push(view)
+  }
+  // An editor can finish loading after its tab closes. Never recreate it or write
+  // draft titles to storage; only the current session needs the override.
+  function setTitle(route, title) {
+    const path = workspacePath(route)
+    const view = views.value.find((item) => item.path === path)
+    if (!view || view.affix) return
+    view.titleOverride = title?.trim() || ''
+    view.title = view.titleOverride || view.defaultTitle
   }
   function remove(path) {
     views.value = views.value.filter((view) => view.affix || view.path !== path)
@@ -130,6 +143,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     revisions,
     cachedNames,
     visit,
+    setTitle,
     remove,
     keepOnly,
     retain,

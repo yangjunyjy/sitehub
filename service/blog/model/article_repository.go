@@ -23,6 +23,8 @@ type ArticleRepository interface {
 	StoreOperation(operation *blogentity.ArticleOperation) error
 	WorkflowSave(article *blogentity.Article) error
 	WorkflowGet(id uint64, lock bool) (*blogentity.Article, error)
+	PreparePurge(ids []uint64) (map[uint64]*ArticlePurgeSnapshot, error)
+	PurgeTrashedArticle(id, actor uint64, snapshot ArticlePurgeSnapshot) error
 	WorkflowList(page, size int, title, sort string, status *int, category uint64, tags []uint, trash, public bool) ([]*blogentity.Article, int64, error)
 	ValidateReferences(category uint64, tags []uint, assets []string, actor uint64, articleID uint64) error
 	SaveRevision(revision *blogentity.ArticleRevision) error
@@ -56,4 +58,9 @@ type ArticleRepository interface {
 
 	ToggleTop(id uint, isTop bool) error                                  // 切换置顶状态（使用 UpdateColumn 避免 GORM 零值跳过）
 	RecordView(articleID, userID uint, ipAddress, userAgent string) error // 记录浏览记录到 article_view 表
+}
+
+type ArticlePurgeSnapshot struct {
+	Version      uint64
+	OperationIDs []uint64
 }

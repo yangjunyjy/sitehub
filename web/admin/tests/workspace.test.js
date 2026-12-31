@@ -30,6 +30,45 @@ test('tabs and cached components stay synchronized while query state remains nav
   assert(store.views.some((view) => view.affix))
 })
 
+test('article tabs keep distinct titles through revisits without storing draft text or reviving closed tabs', () => {
+  const previous = globalThis.sessionStorage
+  const saved = new Map()
+  globalThis.sessionStorage = {
+    getItem: (key) => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: (key) => saved.delete(key),
+  }
+  try {
+    setActivePinia(createPinia())
+    const store = useWorkspaceStore()
+    const editor = (id) => ({
+      ...route('/dashboard/blog/articles/editor/' + id, 'ArticleEditor'),
+      params: { id },
+      meta: { title: '编辑文章', componentPath: 'blog/articles/editor/index' },
+    })
+    store.restore(7, () => {}, () => true)
+    const first = editor('10')
+    const second = editor('11')
+    store.visit(first)
+    store.visit(second)
+    assert.deepEqual(store.views.map((view) => view.title), ['工作台', '编辑文章 #10', '编辑文章 #11'])
+    store.setTitle(first, ' 导入教程 ')
+    store.setTitle(second.path, '部署笔记')
+    store.visit(first)
+    assert.deepEqual(store.views.map((view) => view.title), ['工作台', '导入教程', '部署笔记'])
+    assert.deepEqual(JSON.parse(saved.get('deploy-admin-tabs:7')), ['/dashboard', first.path, second.path])
+    assert.deepEqual(store.cachedNames, ['Dashboard'])
+    store.setTitle(first, '  ')
+    assert.equal(store.views[1].title, '编辑文章 #10')
+    store.remove(first.path)
+    store.setTitle(first, '过期请求')
+    assert.deepEqual(store.views.map((view) => view.title), ['工作台', '部署笔记'])
+  } finally {
+    if (previous === undefined) delete globalThis.sessionStorage
+    else globalThis.sessionStorage = previous
+  }
+})
+
 test('refresh targets one cached page and never remounts an editor with unsaved data', async () => {
   setActivePinia(createPinia())
   const store = useWorkspaceStore()

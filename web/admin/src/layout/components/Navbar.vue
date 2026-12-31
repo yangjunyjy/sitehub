@@ -100,14 +100,6 @@
           ></template
         ></el-dropdown
       >
-      <button
-        class="nav-icon"
-        type="button"
-        aria-label="个人设置"
-        @click="router.push(router.page('profile/index'))"
-      >
-        <el-icon><Setting /></el-icon>
-      </button>
     </div>
   </header>
 </template>
@@ -125,7 +117,6 @@ import {
   Monitor,
   SwitchButton,
   ArrowDown,
-  Setting,
 } from '@element-plus/icons-vue'
 import { logout } from '@/api/auth'
 import { getArticleStats } from '@/api/statistics'
@@ -257,27 +248,41 @@ async function handleCommand(command) {
   flex: 1;
 }
 .navbar-right {
-  gap: 0;
+  gap: 3px;
 }
 .nav-icon {
-  width: 40px;
-  height: 46px;
+  width: 35px;
+  height: 35px;
   display: grid;
   place-items: center;
   position: relative;
   background: transparent;
-  color: #606266;
+  color: #526079;
   border: 0;
+  border-radius: 7px;
   cursor: pointer;
   font-size: 17px;
 }
-.nav-icon:hover {
-  background: #f6f6f6;
-  color: #409eff;
+.nav-icon:hover,
+.nav-icon[aria-expanded='true'],
+.user-info:hover,
+.user-info[aria-expanded='true'] {
+  background: #eff5ff;
+  color: #285fc7;
 }
 .workspace-breadcrumb {
   min-width: 0;
   font-size: 13px;
+  display: flex;
+  align-items: center;
+}
+.workspace-breadcrumb :deep(.el-breadcrumb__item) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-breadcrumb :deep(.el-breadcrumb__item:first-child) {
+  flex-shrink: 0;
 }
 .workspace-breadcrumb :deep(.el-breadcrumb__inner) {
   font-weight: 400;
@@ -310,8 +315,8 @@ async function handleCommand(command) {
 }
 .notification-dot {
   position: absolute;
-  right: 11px;
-  top: 11px;
+  right: 7px;
+  top: 7px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -330,21 +335,30 @@ async function handleCommand(command) {
 .user-info {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 46px;
-  padding: 0 12px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px;
+  margin-left: 9px;
+  position: relative;
   background: transparent;
   border: 0;
-  color: #606266;
+  border-radius: 7px;
+  color: #34425a;
   cursor: pointer;
 }
-.user-info:hover {
-  background: #f6f6f6;
+.user-info::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  width: 1px;
+  height: 17px;
+  background: #e5eaf2;
 }
 .user-avatar {
-  background: #ecf5ff;
-  color: #409eff;
+  background: #e8f1ff;
+  color: #245ecf;
   font-size: 12px;
+  font-weight: 600;
 }
 .user-copy strong {
   font-size: 13px;
@@ -356,7 +370,11 @@ async function handleCommand(command) {
   white-space: nowrap;
 }
 .dropdown-icon {
-  display: none;
+  font-size: 12px;
+  color: #7c8aa0;
+}
+.user-info[aria-expanded='true'] .dropdown-icon {
+  transform: rotate(180deg);
 }
 .nav-icon:focus-visible,
 .user-info:focus-visible {
@@ -366,6 +384,7 @@ async function handleCommand(command) {
 @media (max-width: 720px) {
   .navbar {
     padding: 0 8px;
+    gap: 6px;
   }
   .navbar-left {
     gap: 6px;
@@ -375,9 +394,11 @@ async function handleCommand(command) {
   }
   .nav-icon {
     width: 32px;
+    flex-shrink: 0;
   }
   .user-info {
-    padding: 0 8px;
+    gap: 4px;
+    padding: 0 4px;
   }
   .user-copy {
     display: none;
@@ -386,6 +407,11 @@ async function handleCommand(command) {
     font-size: 12px;
   }
   .navbar-right > .fullscreen-btn {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .workspace-breadcrumb :deep(.el-breadcrumb__item:first-child:not(:last-child)) {
     display: none;
   }
 }

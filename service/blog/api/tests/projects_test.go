@@ -43,13 +43,18 @@ func (projectAuth) Authorize(_ context.Context, req *pb.AuthorizeRequest, _ ...g
 	return &pb.Principal{Id: 7, Name: "private-login", SuperAdmin: true}, nil
 }
 
-type projectAPI struct {
+type blogAPI struct {
 	t   *testing.T
 	db  *gorm.DB
 	mux http.Handler
 }
 
-func newProjectAPI(t *testing.T) projectAPI {
+func newProjectAPI(t *testing.T) blogAPI {
+	t.Helper()
+	return newBlogAPI(t, projectAuth{})
+}
+
+func newBlogAPI(t *testing.T, auth pb.RbacClient) blogAPI {
 	t.Helper()
 	apiresponse.Install()
 	db, err := (runtimeconf.Database{Driver: "sqlite", DSN: ":memory:", MaxOpen: 1, MaxIdle: 1}).Open()
@@ -61,22 +66,25 @@ func newProjectAPI(t *testing.T) projectAPI {
 	if err := schema.Apply(db); err != nil {
 		t.Fatal(err)
 	}
-	core := &blog.Module{Projects: business.NewProjectService(mysql.NewProjectRepository(db))}
+	core := &blog.Module{
+		Projects: business.NewProjectService(mysql.NewProjectRepository(db)),
+		Articles: business.NewArticleService(mysql.NewArticleRepositoryImpl(db)),
+	}
 	server, err := rest.NewServer(rest.RestConf{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler.RegisterHandlers(server, &svc.ServiceContext{Core: core, Rbac: projectAuth{}})
+	handler.RegisterHandlers(server, &svc.ServiceContext{Core: core, Rbac: auth})
 	mux := router.NewRouter()
 	for _, route := range server.Routes() {
 		if err := mux.Handle(route.Method, route.Path, rpcx.HTTPContext(route.Handler)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return projectAPI{t, db, mux}
+	return blogAPI{t, db, mux}
 }
 
-func (api projectAPI) request(method, path, token, body string, want int, fields ...string) string {
+func (api blogAPI) request(method, path, token, body string, want int, fields ...string) string {
 	api.t.Helper()
 	req := httptest.NewRequest(method, "/v1/blog/"+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -97,7 +105,7 @@ func (api projectAPI) request(method, path, token, body string, want int, fields
 	return got
 }
 
-func (api projectAPI) articles() {
+func (api blogAPI) articles() {
 	api.t.Helper()
 	for _, record := range []any{
 		&entity.Article{ID: 1, Title: "草稿标题", Summary: "草稿简介", Status: 1, Slug: "one"},

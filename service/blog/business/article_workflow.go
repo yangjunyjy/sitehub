@@ -228,10 +228,14 @@ func (s *articleService) EditorOptions(actor blogdomain.ArticleActor) (blogdomai
 	return out, nil
 }
 
+func validOperationID(key string) bool {
+	return len(key) >= 8 && len(key) <= 80 && strings.TrimSpace(key) == key
+}
+
 // A saved request result shares the same transaction as content and audit. Retrying an uncertain response is safe.
 func (s *articleService) editorMutation(actor blogdomain.ArticleActor, key string, input any, fn func(blogrepository.ArticleRepository) (blogdomain.ArticleView, error)) (blogdomain.ArticleView, error) {
 	var out blogdomain.ArticleView
-	if actor.ID == 0 || len(key) < 8 || len(key) > 80 {
+	if actor.ID == 0 || !validOperationID(key) {
 		return out, blogdomain.ErrInvalidArticle
 	}
 	raw, err := json.Marshal(input)
@@ -242,6 +246,10 @@ func (s *articleService) editorMutation(actor blogdomain.ArticleActor, key strin
 	err = s.articleRepo.WorkflowTransaction(func(repo blogrepository.ArticleRepository) error {
 		previous, e := repo.FindOperation(actor.ID, key)
 		if e == nil {
+			// Purged operations retain only the key and digest to block resurrection.
+			if previous.Result == "" {
+				return blogdomain.ErrArticleNotFound
+			}
 			if previous.Digest != digest {
 				return blogdomain.ErrArticleConflict
 			}
@@ -262,7 +270,7 @@ func (s *articleService) editorMutation(actor blogdomain.ArticleActor, key strin
 	})
 	if err != nil { // A concurrent identical request may have committed while this transaction waited.
 		previous, e := s.articleRepo.FindOperation(actor.ID, key)
-		if e == nil && previous.Digest == digest {
+		if e == nil && previous.Result != "" && previous.Digest == digest {
 			if e = json.Unmarshal([]byte(previous.Result), &out); e == nil {
 				return out, nil
 			}
